@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=me.linuxicloud
+Exec=/usr/bin/linuxicloud-daemon
+SystemdService=linuxicloud-daemon.service
