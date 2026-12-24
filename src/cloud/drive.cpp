@@ -9,6 +9,9 @@
 #include <QUrl>
 #include <QUuid>
 
+#include <algorithm>
+#include <utility>
+
 using namespace Qt::StringLiterals;
 
 namespace icloud {
@@ -16,6 +19,7 @@ namespace icloud {
 namespace {
 
 const QString kDefaultZone = u"com.apple.CloudDocs"_s;
+constexpr auto kReceiptLifetime = std::chrono::minutes(30);
 
 qint64 epoch(const QJsonValue &value)
 {
@@ -105,12 +109,14 @@ Result<Listing> DriveApi::list(const Item &folder)
 }
 
 // Every change is answered with a list that has a status for each item.
-Result<QList<Result<Item>>> DriveApi::change(const QString &path, const QJsonObject &body, const QString &listKey)
+Result<QList<Result<Item>>> DriveApi::change(const QString &path, const QJsonObject &body, const QString &listKey,
+                                             std::chrono::seconds grace)
 {
     ApiCall call;
     call.path = path;
     call.body = body;
     call.repeatable = false;
+    call.grace = grace;
     std::unique_lock lock(m_changing);
     auto answer = m_session.call(call);
     lock.unlock();
@@ -151,18 +157,39 @@ Result<Item> DriveApi::createFolder(const QString &parentId, const QString &name
                   u"folders"_s);
 }
 
+// If the answer gets lost, looks into the folder where the item should be by
+// now, and asks once more if nothing has happened to it.
+Result<Item> DriveApi::insist(const Item &item, const QString &folderId, const Change &change)
+{
+    Result<Item> result = change(item);
+    for (int again = 0; again < 2 && !result && result.error().unclear; ++again) {
+        const auto listing = list(folderFromId(folderId));
+        if (!listing)
+            break;
+        const auto there = std::ranges::find(listing->items, item.id, &Item::id);
+        if (there != listing->items.cend() && (item.parent != folderId || there->name != item.name))
+            return *there;
+        result = change(there != listing->items.cend() ? *there : item);
+    }
+    return result;
+}
+
 Result<Item> DriveApi::rename(const Item &item, const QString &name)
 {
-    QJsonObject entry = reference(item);
-    entry["name"_L1] = name;
-    return single(u"/renameItems"_s, {{"items"_L1, QJsonArray{entry}}}, u"items"_s);
+    return insist(item, item.parent, [this, &name](const Item &now) {
+        QJsonObject entry = reference(now);
+        entry["name"_L1] = name;
+        return single(u"/renameItems"_s, {{"items"_L1, QJsonArray{entry}}}, u"items"_s);
+    });
 }
 
 Result<Item> DriveApi::move(const Item &item, const QString &folderId)
 {
-    return single(u"/moveItems"_s,
-                  {{"destinationDrivewsId"_L1, folderId}, {"items"_L1, QJsonArray{reference(item)}}},
-                  u"items"_s);
+    return insist(item, folderId, [this, &folderId](const Item &now) {
+        return single(u"/moveItems"_s,
+                      {{"destinationDrivewsId"_L1, folderId}, {"items"_L1, QJsonArray{reference(now)}}},
+                      u"items"_s);
+    });
 }
 
 Result<QList<Result<Item>>> DriveApi::trash(const QList<Item> &items)
@@ -170,7 +197,8 @@ Result<QList<Result<Item>>> DriveApi::trash(const QList<Item> &items)
     QJsonArray references;
     for (const Item &item : items)
         references.append(reference(item));
-    auto results = change(u"/moveItemsToTrash"_s, {{"items"_L1, references}}, u"items"_s);
+    // Without a connection this can wait, and nobody has to wait for it.
+    auto results = change(u"/moveItemsToTrash"_s, {{"items"_L1, references}}, u"items"_s, std::chrono::seconds(0));
     if (results && results->size() != items.size())
         return fail(Errc::Protocol, u"An answer for other items"_s);
     return results;
@@ -222,12 +250,15 @@ Result<Download> DriveApi::download(const Item &item)
     return fail(Errc::Protocol, u"No download address in the answer"_s);
 }
 
-Result<Item> DriveApi::upload(const UploadJob &job)
+Result<UploadReceipt> DriveApi::sendContents(const UploadJob &job)
 {
     const QFileInfo file(job.file);
     if (!file.isFile())
         return fail(Errc::Io, u"%1 is gone"_s.arg(job.file));
-    const qint64 size = file.size();
+    UploadReceipt receipt;
+    receipt.zone = job.folder.zone;
+    receipt.size = file.size();
+    receipt.modified = file.lastModified().toMSecsSinceEpoch();
 
     // 1. Ask where to send it.
     ApiCall ask;
@@ -237,16 +268,16 @@ Result<Item> DriveApi::upload(const UploadJob &job)
         {"filename"_L1, job.name},
         {"type"_L1, u"FILE"_s},
         {"content_type"_L1, QMimeDatabase().mimeTypeForFile(job.name, QMimeDatabase::MatchExtension).name()},
-        {"size"_L1, size},
+        {"size"_L1, receipt.size},
     };
     ask.cancel = job.cancel;
     auto place = m_session.call(ask);
     if (!place)
         return fail(place.error());
     const QJsonValue slot = place->toArray().first();
-    const QString document = slot["document_id"_L1].toString();
+    receipt.document = slot["document_id"_L1].toString();
     const QByteArray url = slot["url"_L1].toString().toUtf8();
-    if (document.isEmpty() || url.isEmpty())
+    if (receipt.document.isEmpty() || url.isEmpty())
         return fail(Errc::Protocol, u"No upload address in the answer"_s);
 
     // 2. Send the contents.
@@ -263,9 +294,25 @@ Result<Item> DriveApi::upload(const UploadJob &job)
         return fail(sent.error());
     if (!sent->ok())
         return fail(errorFromResponse(*sent));
-    const QJsonObject stored = QJsonDocument::fromJson(sent->body).object()["singleFile"_L1].toObject();
-    if (stored["size"_L1].toInteger(-1) != size)
+    receipt.stored = QJsonDocument::fromJson(sent->body).object()["singleFile"_L1].toObject();
+    if (receipt.stored["size"_L1].toInteger(-1) != receipt.size)
         return fail(Errc::Server, u"The file changed while it was being sent"_s);
+    receipt.at = std::chrono::steady_clock::now();
+    return receipt;
+}
+
+Result<Item> DriveApi::upload(const UploadJob &job)
+{
+    const QFileInfo file(job.file);
+    std::optional<UploadReceipt> kept = job.receipt ? std::exchange(*job.receipt, {}) : std::nullopt;
+    const bool reused = kept && kept->zone == job.folder.zone && kept->size == file.size()
+        && kept->modified == file.lastModified().toMSecsSinceEpoch()
+        && std::chrono::steady_clock::now() - kept->at < kReceiptLifetime;
+    const auto receipt = reused ? Result<UploadReceipt>(*kept) : sendContents(job);
+    if (!receipt)
+        return fail(receipt.error());
+    const QString &document = receipt->document;
+    const QJsonObject &stored = receipt->stored;
     if (job.confirm && !job.confirm(document, stored["fileChecksum"_L1].toString().toUtf8()))
         return fail(Errc::Cancelled, u"no longer wanted"_s);
 
@@ -275,7 +322,7 @@ Result<Item> DriveApi::upload(const UploadJob &job)
         {"signature"_L1, stored["fileChecksum"_L1]},
         {"reference_signature"_L1, stored["referenceChecksum"_L1]},
         {"wrapping_key"_L1, stored["wrappingKey"_L1]},
-        {"size"_L1, size},
+        {"size"_L1, receipt->size},
     };
     if (stored.contains("receipt"_L1)) // not for empty files
         data["receipt"_L1] = stored["receipt"_L1];
@@ -303,7 +350,7 @@ Result<Item> DriveApi::upload(const UploadJob &job)
     if (!committed) {
         // The answer may have been lost on the way back. Sending the file once
         // more would then leave a second copy, so look first.
-        if (!replace && committed.error().transient()) {
+        if (!replace && committed.error().unclear) {
             if (auto listing = list(job.folder)) {
                 for (const Item &item : listing->items) {
                     if (item.document == document)
@@ -311,6 +358,12 @@ Result<Item> DriveApi::upload(const UploadJob &job)
                 }
             }
         }
+        if (committed.error().transient() && job.receipt)
+            *job.receipt = *receipt;
+        // Whatever is wrong with an old receipt, a new one may do.
+        if (reused && !committed.error().transient() && !committed.error().unclear
+            && committed.error().code != Errc::NotFound)
+            return fail(Errc::Server, committed.error().message);
         return fail(committed.error());
     }
     const QJsonObject result = (*committed)["results"_L1][0].toObject();

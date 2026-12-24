@@ -4,6 +4,7 @@
 add_library(linuxicloud-cloud STATIC
     cloud/drive.cpp
     cloud/http.cpp
+    cloud/multiplexer.cpp
     cloud/result.cpp
     cloud/session.cpp
 )
@@ -19,7 +20,9 @@ add_library(linuxicloud-core STATIC
     daemon/library.cpp
     daemon/mount.cpp
     daemon/names.cpp
+    daemon/networkwatch.cpp
     daemon/service.cpp
+    daemon/systemd.cpp
     daemon/transfers.cpp
     daemon/trashfolder.cpp
 )

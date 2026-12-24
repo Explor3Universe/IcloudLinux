@@ -3,12 +3,12 @@ msgid ""
 msgstr ""
 "Project-Id-Version: linuxicloud\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-23 17:23+0000\n"
+"POT-Creation-Date: 2026-12-24 02:56+0200\n"
 "Language: ru\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 #: src/app/main.cpp:53 src/daemon/desktop.cpp:157
@@ -44,79 +44,101 @@ msgstr "Обмен файлами с iCloud"
 msgid "File"
 msgstr "Файл"
 
-#: src/daemon/library.cpp:1171
+#: src/daemon/library.cpp:1202
 #, kde-format
 msgid "Recovered file"
 msgstr "Восстановленный файл"
 
-#: src/daemon/library.cpp:1208 src/daemon/library.cpp:1370
+#: src/daemon/library.cpp:1239 src/daemon/library.cpp:1401
 #, kde-format
 msgctxt "in a file name: what was saved after a crash"
 msgid "recovered"
 msgstr "восстановлено"
 
-#: src/daemon/service.cpp:56
+#: src/daemon/service.cpp:101
 #, kde-format
 msgid "Apple ended the session. Sign in again to go on."
 msgstr "Apple завершила сеанс. Войдите ещё раз, чтобы продолжить."
 
-#: src/daemon/service.cpp:57
+#: src/daemon/service.cpp:102
 #, kde-format
 msgid "Sign in to iCloud again"
 msgstr "Войдите в iCloud ещё раз"
 
-#: src/daemon/service.cpp:58
+#: src/daemon/service.cpp:103
 #, kde-format
 msgid "Apple ended the session. Files waiting to be uploaded are kept."
 msgstr "Apple завершила сеанс. Файлы, которые ждут загрузки, сохранены."
 
-#: src/daemon/service.cpp:65
+#: src/daemon/service.cpp:110
 #, kde-format
 msgid "Allow access on your iPhone"
 msgstr "Разрешите доступ на iPhone"
 
-#: src/daemon/service.cpp:66
+#: src/daemon/service.cpp:111
 #, kde-format
 msgid ""
 "Advanced Data Protection is on. Confirm the request on a trusted device."
-msgstr "Включена расширенная защита данных. Подтвердите запрос на доверенном устройстве."
+msgstr ""
+"Включена расширенная защита данных. Подтвердите запрос на доверенном "
+"устройстве."
 
-#: src/daemon/service.cpp:106
+#: src/daemon/service.cpp:171
 #, kde-format
 msgid "\"%1\" was not deleted"
 msgstr "«%1» не удалён"
 
-#: src/daemon/service.cpp:115 src/ui/cloud.cpp:65
+#: src/daemon/service.cpp:180 src/ui/cloud.cpp:65
 #, kde-format
 msgid "iCloud storage is full"
 msgstr "Хранилище iCloud заполнено"
 
-#: src/daemon/service.cpp:116
+#: src/daemon/service.cpp:181
 #, kde-format
 msgid "An upload to iCloud has failed"
 msgstr "Не удалось загрузить файл в iCloud"
 
-#: src/daemon/service.cpp:117
+#: src/daemon/service.cpp:182
 #, kde-format
 msgid "\"%1\" was not uploaded."
 msgstr "«%1» не загружен."
 
-#: src/daemon/service.cpp:188
+#: src/daemon/service.cpp:257
 #, kde-format
 msgid "The keyring is not available: %1"
 msgstr "Связка ключей недоступна: %1"
 
-#: src/daemon/service.cpp:279
+#: src/daemon/service.cpp:323
+#, kde-format
+msgid "None of your devices has allowed the access"
+msgstr "Ни одно из ваших устройств не разрешило доступ"
+
+#: src/daemon/service.cpp:324 src/ui/cloud.cpp:55
+#, kde-format
+msgid "No connection to iCloud"
+msgstr "Нет связи с iCloud"
+
+#: src/daemon/service.cpp:353
+#, kde-format
+msgid "No network"
+msgstr "Нет сети"
+
+#: src/daemon/service.cpp:369
+#, kde-format
+msgid "Telling iCloud about the latest changes"
+msgstr "Сообщает iCloud о последних изменениях"
+
+#: src/daemon/service.cpp:434
 #, kde-format
 msgid "Cannot open the sign-in window (%1)"
 msgstr "Не удалось открыть окно входа (%1)"
 
-#: src/daemon/service.cpp:308
+#: src/daemon/service.cpp:463
 #, kde-format
 msgid "Apple did not accept the sign-in: %1"
 msgstr "Apple не приняла вход: %1"
 
-#: src/daemon/service.cpp:430
+#: src/daemon/service.cpp:591
 #, kde-format
 msgid "The folder %1 could not be set up: %2"
 msgstr "Не удалось подключить папку %1: %2"
@@ -131,12 +153,9 @@ msgstr "Вход в iCloud"
 msgid ""
 "This is Apple's own page. When asked, choose <b>Trust</b> for this browser, "
 "so that you stay signed in."
-msgstr "Это страница самой Apple. Когда она спросит, выберите <b>Доверять</b> этому браузеру, чтобы не входить заново."
-
-#: src/ui/cloud.cpp:55
-#, kde-format
-msgid "No connection to iCloud"
-msgstr "Нет связи с iCloud"
+msgstr ""
+"Это страница самой Apple. Когда она спросит, выберите <b>Доверять</b> этому "
+"браузеру, чтобы не входить заново."
 
 #: src/ui/cloud.cpp:57
 #, kde-format
@@ -456,7 +475,8 @@ msgstr "Занято %1. Самые старые уступают место н�
 
 #: src/app/SettingsPage.qml:120
 msgid "Opened files are kept here, so that they open at once next time."
-msgstr "Открытые файлы остаются на диске, чтобы в следующий раз открыться сразу."
+msgstr ""
+"Открытые файлы остаются на диске, чтобы в следующий раз открыться сразу."
 
 #: src/app/SettingsPage.qml:122
 msgid "Clear"
@@ -479,13 +499,17 @@ msgstr "Выйти из iCloud?"
 msgid ""
 "Some files have not been uploaded yet. They are kept on this computer until "
 "you sign in again."
-msgstr "Некоторые файлы ещё не загружены. Они останутся на этом компьютере до следующего входа."
+msgstr ""
+"Некоторые файлы ещё не загружены. Они останутся на этом компьютере до "
+"следующего входа."
 
 #: src/app/SettingsPage.qml:151
 msgid ""
 "The files stay in iCloud. The folder on this computer disappears until you "
 "sign in again."
-msgstr "Файлы останутся в iCloud. Папка на этом компьютере исчезнет до следующего входа."
+msgstr ""
+"Файлы останутся в iCloud. Папка на этом компьютере исчезнет до следующего "
+"входа."
 
 #: src/app/SettingsPage.qml:154 src/ui/SignInPane.qml:83
 msgid "Sign out"
@@ -540,9 +564,15 @@ msgid ""
 msgid_plural ""
 "%1 items will be erased from iCloud and all your devices. This cannot be "
 "undone."
-msgstr[0] "%1 объект будет стёрт из iCloud и со всех ваших устройств. Отменить это нельзя."
-msgstr[1] "%1 объекта будут стёрты из iCloud и со всех ваших устройств. Отменить это нельзя."
-msgstr[2] "%1 объектов будут стёрты из iCloud и со всех ваших устройств. Отменить это нельзя."
+msgstr[0] ""
+"%1 объект будет стёрт из iCloud и со всех ваших устройств. Отменить это "
+"нельзя."
+msgstr[1] ""
+"%1 объекта будут стёрты из iCloud и со всех ваших устройств. Отменить это "
+"нельзя."
+msgstr[2] ""
+"%1 объектов будут стёрты из iCloud и со всех ваших устройств. Отменить это "
+"нельзя."
 
 #: src/app/TrashPage.qml:62
 msgid "Put back"
@@ -556,7 +586,8 @@ msgstr "Стереть…"
 msgid ""
 "\"%1\" will be erased from iCloud and all your devices. This cannot be "
 "undone."
-msgstr "«%1» будет стёрт из iCloud и со всех ваших устройств. Отменить это нельзя."
+msgstr ""
+"«%1» будет стёрт из iCloud и со всех ваших устройств. Отменить это нельзя."
 
 #: src/app/TrashPage.qml:83
 msgid "Nothing here. Deleted files stay for 30 days."
@@ -597,13 +628,16 @@ msgstr "В нём страница самой Apple. Пароль получае
 #: src/ui/SignInPane.qml:63
 msgid ""
 "Advanced Data Protection is on, so a trusted device has to allow access."
-msgstr "Включена расширенная защита данных, поэтому доступ должно разрешить доверенное устройство."
+msgstr ""
+"Включена расширенная защита данных, поэтому доступ должно разрешить "
+"доверенное устройство."
 
 #: src/ui/SignInPane.qml:64
 msgid ""
 "Files open straight from iCloud. Nothing is copied to this computer in "
 "advance."
-msgstr "Файлы открываются прямо из iCloud. Заранее на компьютер ничего не копируется."
+msgstr ""
+"Файлы открываются прямо из iCloud. Заранее на компьютер ничего не копируется."
 
 #: src/ui/SignInPane.qml:84
 msgid "Start"

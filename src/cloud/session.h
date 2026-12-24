@@ -35,6 +35,7 @@ struct ApiCall {
     QJsonValue body = QJsonValue::Undefined;
     // Repeating the call does no harm, even if the first one got through.
     bool repeatable = true;
+    std::chrono::seconds grace = HttpRequest().grace;
     CancelPtr cancel;
 };
 
@@ -48,8 +49,8 @@ public:
     // Called from whichever thread noticed.
     std::function<void()> onChanged; // worth saving
     std::function<void()> onSignedOut; // Apple wants the user to sign in again
-    std::function<void()> onApprovalNeeded; // Advanced Data Protection
-    std::function<void()> onApproved;
+    // Advanced Data Protection: someone has to call awaitApproval() now.
+    std::function<void()> onApprovalNeeded;
 
     bool restore(const QJsonObject &saved);
     QJsonObject save() const;
@@ -64,7 +65,14 @@ public:
 
     // Makes sure the session works. Cheap once it does.
     Result<void> ensure();
+    // Asks Apple, even if everything seems to be fine or no connection does.
+    Result<void> check();
     Result<QJsonValue> call(const ApiCall &call);
+
+    // Asks the user's devices and waits, for minutes if need be. Until then all
+    // calls fail at once: no program should have to wait that long.
+    Result<void> awaitApproval();
+    bool approving() const { return m_approving; }
 
 private:
     struct State {
@@ -80,12 +88,13 @@ private:
         bool valid = false;
     };
 
-    Result<void> renew(unsigned seenGeneration);
+    // Insisting bothers the user's devices again, even if they have just refused.
+    Result<void> renew(unsigned seenGeneration, bool insist = false);
+    Result<void> authenticate(bool withCookies);
     Result<void> login();
     Result<void> validate();
-    Result<void> requestApproval();
     Result<QJsonObject> setup(const QString &path, const QJsonValue &body);
-    void adopt(const QJsonObject &loginAnswer);
+    Result<void> adopt(const QJsonObject &loginAnswer);
     HttpRequest prepare(const QString &url, const QList<std::pair<QString, QString>> &query,
                         const QJsonValue &body) const;
     State state() const;
@@ -95,6 +104,8 @@ private:
     State m_state;
     std::mutex m_renewing; // one renewal at a time
     std::atomic_uint m_generation = 0; // grows with every renewal
+    std::atomic_bool m_approving = false;
+    std::atomic_bool m_disapproved = false;
 };
 
 // Turns a non-2xx answer into an error.

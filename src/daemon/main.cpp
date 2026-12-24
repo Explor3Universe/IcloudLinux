@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dbusinterface.h"
+#include "systemd.h"
 #include "version.h"
 
 #include <KLocalizedString>
@@ -71,6 +72,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     service.start();
+    icloud::systemd::startWatchdog(&app);
     const int code = app.exec();
 
     // Calls still being answered need the service, and may be waiting for it.

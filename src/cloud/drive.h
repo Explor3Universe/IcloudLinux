@@ -59,6 +59,17 @@ struct Download {
     bool package = false;
 };
 
+// Contents that have arrived at Apple, but do not belong to any file yet. If
+// only the last step fails, there is no need to send them again.
+struct UploadReceipt {
+    QString document;
+    QString zone;
+    QJsonObject stored;
+    qint64 size = 0;
+    qint64 modified = 0; // of the local file
+    std::chrono::steady_clock::time_point at;
+};
+
 struct UploadJob {
     QString file; // on the local disk
     QString name;
@@ -70,6 +81,8 @@ struct UploadJob {
     // document id a new file will get and the signature download() will report
     // for them. False leaves everything as it was.
     std::function<bool(const QString &document, const QByteArray &signature)> confirm;
+    // Kept from one attempt to the next as long as the file stays the same.
+    std::optional<UploadReceipt> *receipt = nullptr;
     CancelPtr cancel;
 };
 
@@ -98,8 +111,12 @@ public:
     Result<Storage> storage();
 
 private:
+    using Change = std::function<Result<Item>(const Item &)>;
+    Result<Item> insist(const Item &item, const QString &folderId, const Change &change);
+    Result<UploadReceipt> sendContents(const UploadJob &job);
     Result<Item> single(const QString &path, QJsonObject body, const QString &listKey);
-    Result<QList<Result<Item>>> change(const QString &path, const QJsonObject &body, const QString &listKey);
+    Result<QList<Result<Item>>> change(const QString &path, const QJsonObject &body, const QString &listKey,
+                                       std::chrono::seconds grace = HttpRequest().grace);
 
     HttpClient &m_http;
     Session &m_session;

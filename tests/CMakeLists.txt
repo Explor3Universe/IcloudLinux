@@ -10,3 +10,9 @@ set_tests_properties(integration PROPERTIES ENVIRONMENT
 
 add_executable(preview EXCLUDE_FROM_ALL preview.cpp)
 target_link_libraries(preview PRIVATE Qt6::Widgets Qt6::Quick KF6::I18n KF6::I18nQml)
+
+# In a network of its own, see its head.
+add_executable(networkwatch networkwatch.cpp)
+target_link_libraries(networkwatch PRIVATE linuxicloud-core)
+add_test(NAME networkwatch COMMAND networkwatch)
+set_tests_properties(networkwatch PROPERTIES SKIP_RETURN_CODE 77)

@@ -24,9 +24,13 @@ enum class Errc {
 
 struct Error {
     Errc code;
-    QString message;
+    QString message = {};
     // Turned away before anything was done: repeating does no harm.
     bool rejected = false;
+    // The answer got lost: what was asked for may have been done.
+    bool unclear = false;
+    // How long the server wants to be left alone, in seconds.
+    int retryAfter = 0;
 
     // Worth trying again later without anyone changing anything.
     bool transient() const { return code == Errc::Network || code == Errc::Server; }
@@ -40,7 +44,7 @@ using Result = std::expected<T, Error>;
 
 inline std::unexpected<Error> fail(Errc code, QString message)
 {
-    return std::unexpected(Error{code, std::move(message)});
+    return std::unexpected(Error{.code = code, .message = std::move(message)});
 }
 
 inline std::unexpected<Error> fail(Error error)

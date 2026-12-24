@@ -9,8 +9,11 @@ After=graphical-session.target
 Type=dbus
 BusName=io.github.Explor3Universe.LinuxIcloud
 ExecStart=@KDE_INSTALL_FULL_BINDIR@/linuxicloud-daemon
+NotifyAccess=main
 Restart=on-failure
 RestartSec=5
+# A hanging service would take every program down that looks into the folder.
+WatchdogSec=120
 # Uploads get a moment to notice; what is not through is sent next time.
 TimeoutStopSec=20
 

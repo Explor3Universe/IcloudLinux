@@ -27,6 +27,11 @@ constexpr auto kMasteringNumber = "2534B22"_L1;
 
 constexpr int kAttempts = 3;
 constexpr int kAttemptsWhenBusy = 6;
+// Someone is waiting. After this long the bad news is better than another try.
+constexpr auto kPatience = std::chrono::seconds(30);
+constexpr int kLongestPause = 8; // seconds, if the server names one
+// Before believing that the session has ended, ask once more after a moment.
+constexpr auto kSecondThoughts = std::chrono::seconds(3);
 
 QString setupUrl(const QString &domain, const QString &path)
 {
@@ -38,6 +43,14 @@ QString setupUrl(const QString &domain, const QString &path)
 bool isExpired(int status)
 {
     return status == 401 || status == 421 || status == 450;
+}
+
+// Or else from something in between: a proxy, a filter, the login page of a
+// hotel. What that says about the session or a file means nothing.
+bool isFromApple(const HttpResponse &response)
+{
+    return response.header("server").startsWith("AppleHttpServer")
+        || !QJsonDocument::fromJson(response.body).isNull();
 }
 
 QByteArray toJson(const QJsonValue &value)
@@ -61,6 +74,9 @@ Error errorFromResponse(const HttpResponse &response)
         reason = json["error"_L1].toVariant().toString();
 
     const QString message = u"HTTP %1 %2 %3"_s.arg(response.status).arg(code, reason).simplified();
+    const int retryAfter = std::max(0, response.header("retry-after").toInt()); // or a date: 0
+    if (!isFromApple(response))
+        return {.code = Errc::Server, .message = message, .retryAfter = retryAfter};
     if (isExpired(response.status))
         return {Errc::SignedOut, message};
     if (code.contains("QUOTA"_L1) || response.status == 507 || response.status == 413)
@@ -71,9 +87,9 @@ Error errorFromResponse(const HttpResponse &response)
         return {Errc::NotFound, message};
     // Every change locks the whole drive for a moment, for all devices alike.
     if (code == "ZONE_BUSY"_L1 || code == "TRY_AGAIN_LATER"_L1 || response.status == 429)
-        return {Errc::Server, message, true};
+        return {.code = Errc::Server, .message = message, .rejected = true, .retryAfter = retryAfter};
     if (response.status >= 500)
-        return {Errc::Server, message};
+        return {.code = Errc::Server, .message = message, .retryAfter = retryAfter};
     return {Errc::Refused, message};
 }
 
@@ -159,6 +175,7 @@ Result<void> Session::signIn(const BrowserLogin &browser)
             m_state.domain = browser.domain.isEmpty() ? u"icloud.com"_s : browser.domain;
             m_state.clientId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         }
+        m_disapproved = false;
         // Our own login rather than the browser's cookies: it asks for the long
         // session no matter what was ticked on the page.
         if (auto done = login(); !done) {
@@ -216,11 +233,12 @@ Result<QJsonObject> Session::setup(const QString &path, const QJsonValue &body)
     QList<std::pair<QString, QString>> query;
     if (!state.dsid.isEmpty())
         query.append({u"dsid"_s, state.dsid});
-    auto response =
-        m_http.perform(prepare(setupUrl(state.domain, path), query, body));
+    HttpRequest request = prepare(setupUrl(state.domain, path), query, body);
+    request.probe = true;
+    auto response = m_http.perform(request);
     if (!response)
         return fail(response.error());
-    if (!response->ok())
+    if (!response->ok() || !isFromApple(*response))
         return fail(errorFromResponse(*response));
     return QJsonDocument::fromJson(response->body).object();
 }
@@ -232,8 +250,7 @@ Result<void> Session::validate()
         return fail(answer.error());
     if (!(*answer)["webservices"_L1].isObject())
         return fail(Errc::SignedOut, u"Apple did not accept the saved cookies"_s);
-    adopt(*answer);
-    return {};
+    return adopt(*answer);
 }
 
 Result<void> Session::login()
@@ -248,8 +265,9 @@ Result<void> Session::login()
             {"extended_login"_L1, true},
             {"trustToken"_L1, state.trustToken},
         };
-        auto response = m_http.perform(
-            prepare(setupUrl(state.domain, u"accountLogin"_s), {}, body));
+        HttpRequest request = prepare(setupUrl(state.domain, u"accountLogin"_s), {}, body);
+        request.probe = true;
+        auto response = m_http.perform(request);
         if (!response)
             return fail(response.error());
 
@@ -262,17 +280,16 @@ Result<void> Session::login()
             m_state.domain = domain;
             continue;
         }
-        if (!response->ok())
+        if (!response->ok() || !isFromApple(*response))
             return fail(errorFromResponse(*response));
         if (answer["hsaChallengeRequired"_L1].toBool() || !answer["webservices"_L1].isObject())
             return fail(Errc::SignedOut, u"Apple asks for a verification code again"_s);
-        adopt(answer);
-        return {};
+        return adopt(answer);
     }
     return fail(Errc::Protocol, u"Apple keeps redirecting the login"_s);
 }
 
-void Session::adopt(const QJsonObject &answer)
+Result<void> Session::adopt(const QJsonObject &answer)
 {
     const QJsonObject info = answer["dsInfo"_L1].toObject();
     const QJsonObject services = answer["webservices"_L1].toObject();
@@ -292,6 +309,11 @@ void Session::adopt(const QJsonObject &answer)
     m_state.approvalRequired = services["drivews"_L1]["pcsRequired"_L1].toBool();
     m_state.valid = !m_state.endpoints[Endpoint::Drive].isEmpty()
         && !m_state.endpoints[Endpoint::Documents].isEmpty();
+    if (!m_state.valid)
+        return fail(Errc::Refused, answer["termsUpdateNeeded"_L1].toBool()
+                        ? u"Apple has new terms to agree to"_s
+                        : u"This account has no iCloud Drive"_s);
+    return {};
 }
 
 Result<void> Session::ensure()
@@ -301,24 +323,62 @@ Result<void> Session::ensure()
     return renew(m_generation);
 }
 
-Result<void> Session::renew(unsigned seenGeneration)
+Result<void> Session::check()
 {
+    const unsigned generation = m_generation;
+    if (state().valid) {
+        std::unique_lock renewing(m_renewing, std::try_to_lock);
+        if (!renewing) // someone is asking already
+            return ensure();
+        // This also tells if the account has moved to other servers, and Apple
+        // likes to hand out new cookies along with it.
+        const auto before = m_http.cookies();
+        const auto valid = validate();
+        if (valid && m_http.cookies() != before && onChanged)
+            onChanged();
+        if (valid || valid.error().transient())
+            return valid;
+    }
+    return renew(generation, true);
+}
+
+// The cookies are the quick way in, the token the thorough one.
+Result<void> Session::authenticate(bool withCookies)
+{
+    Result<void> done = withCookies ? validate() : login();
+    if (!done && !done.error().transient())
+        done = withCookies ? login() : validate();
+    return done;
+}
+
+Result<void> Session::renew(unsigned seenGeneration, bool insist)
+{
+    const auto unapproved = [this, insist] { return m_approving || (m_disapproved && !insist); };
+    const Error waiting{.code = Errc::Server, .message = u"No device has approved the access yet"_s,
+                        .rejected = true};
+    if (unapproved())
+        return fail(waiting);
     std::lock_guard renewing(m_renewing);
     if (m_generation != seenGeneration)
         return {}; // someone else just did
+    if (unapproved())
+        return fail(waiting);
 
     if (!signedIn())
         return fail(Errc::SignedOut, u"not signed in"_s);
 
     // Cookies restored from the last run usually still work.
     const bool firstTime = !state().valid;
-    Result<void> done = firstTime ? validate() : login();
-    if (!done && !done.error().transient())
-        done = firstTime ? login() : validate();
+    const auto isNo = [](const Result<void> &result) {
+        return !result && (result.error().code == Errc::SignedOut || result.error().code == Errc::Refused);
+    };
+    Result<void> done = authenticate(firstTime);
+    if (isNo(done) && m_http.pause(kSecondThoughts))
+        done = authenticate(false);
     if (!done) {
         // Only a plain "no" ends the session. Anything else may be Apple having
         // a bad day, and signing in again would not help.
-        if (done.error().code == Errc::SignedOut || done.error().code == Errc::Refused) {
+        if (isNo(done)) {
             qCWarning(lcSession) << "The session has ended:" << done.error().message;
             {
                 std::lock_guard lock(m_mutex);
@@ -336,9 +396,16 @@ Result<void> Session::renew(unsigned seenGeneration)
         return line.contains("X-APPLE-WEBAUTH-PCS-Documents");
     });
     if (state().approvalRequired && !approved) {
-        if (auto granted = requestApproval(); !granted)
-            return granted;
+        {
+            std::lock_guard lock(m_mutex);
+            m_state.valid = false;
+        }
+        m_approving = true;
+        if (onApprovalNeeded)
+            onApprovalNeeded();
+        return fail(waiting);
     }
+    m_disapproved = false;
 
     ++m_generation;
     qCInfo(lcSession) << (firstTime ? "Connected" : "Session renewed");
@@ -349,43 +416,69 @@ Result<void> Session::renew(unsigned seenGeneration)
 
 // With Advanced Data Protection the keys stay on the user's devices, and one of
 // them has to agree before the web may see the files.
-Result<void> Session::requestApproval()
+Result<void> Session::awaitApproval()
 {
-    if (onApprovalNeeded)
-        onApprovalNeeded();
+    Result<void> granted = fail(Errc::Refused, u"No device approved the access"_s);
     for (int attempt = 0; attempt < 30; ++attempt) {
-        auto answer = setup(u"requestPCS"_s,
-                            QJsonObject{{"appName"_L1, u"iclouddrive"_s},
-                                        {"derivedFromUserAction"_L1, attempt == 0}});
-        if (!answer)
-            return fail(answer.error());
-        if ((*answer)["status"_L1] == "success"_L1) {
-            if (onApproved)
-                onApproved();
-            return {};
+        if (attempt > 0 && !m_http.pause(std::chrono::seconds(10))) {
+            granted = fail(Errc::Network, u"shutting down"_s);
+            break;
         }
-        if (!m_http.pause(std::chrono::seconds(10)))
-            return fail(Errc::Network, u"shutting down"_s);
+        if (!signedIn()) {
+            granted = fail(Errc::SignedOut, u"not signed in"_s);
+            break;
+        }
+        const auto answer = setup(u"requestPCS"_s, QJsonObject{{"appName"_L1, u"iclouddrive"_s},
+                                                               {"derivedFromUserAction"_L1, attempt == 0}});
+        if (answer && (*answer)["status"_L1] == "success"_L1) {
+            granted = {};
+            break;
+        }
+        // The question may have arrived on the device nevertheless.
+        if (!answer && !answer.error().transient()) {
+            granted = fail(answer.error());
+            break;
+        }
     }
-    return fail(Errc::Refused, u"No device approved the access"_s);
+    m_disapproved = !granted && granted.error().code == Errc::Refused;
+    m_approving = false;
+    return granted;
 }
 
 Result<QJsonValue> Session::call(const ApiCall &call)
 {
-    Error last{Errc::Network, {}};
-    for (int attempt = 0; attempt < (last.rejected ? kAttemptsWhenBusy : kAttempts); ++attempt) {
+    const auto started = std::chrono::steady_clock::now();
+    Error last{.code = Errc::Network};
+    // Once an attempt may have got through, what becomes of later ones does not
+    // change that.
+    bool unclear = false;
+    const auto giveUp = [&unclear](Error error) {
+        error.unclear = unclear;
+        error.rejected = error.rejected && !unclear;
+        return fail(std::move(error));
+    };
+
+    for (int attempt = 0;; ++attempt) {
         if (attempt > 0) {
+            const bool busy = last.rejected && last.code == Errc::Server;
+            if (attempt >= (busy ? kAttemptsWhenBusy : kAttempts) || last.retryAfter > kLongestPause
+                || std::chrono::steady_clock::now() - started > kPatience)
+                return giveUp(last);
             // Not all at the same moment again.
             const int delay = 300 << std::min(attempt - 1, 4);
-            if (!m_http.pause(std::chrono::milliseconds(delay + QRandomGenerator::global()->bounded(delay))))
-                return fail(last);
+            const int wanted = std::max(last.retryAfter * 1000, delay);
+            if (!m_http.pause(std::chrono::milliseconds(wanted + QRandomGenerator::global()->bounded(delay))))
+                return giveUp(last);
         }
         if (call.cancel && call.cancel->cancelled())
-            return fail(Errc::Cancelled, u"cancelled"_s);
+            return giveUp({.code = Errc::Cancelled, .message = u"cancelled"_s});
+
+        if (!m_http.awaitConnection(call.grace, call.cancel))
+            return giveUp({.code = Errc::Network, .message = u"no connection"_s, .rejected = true});
 
         const unsigned generation = m_generation;
         if (auto ready = ensure(); !ready)
-            return fail(ready.error());
+            return giveUp(ready.error());
 
         const State state = this->state();
         QList<std::pair<QString, QString>> query = call.query;
@@ -395,32 +488,38 @@ Result<QJsonValue> Session::call(const ApiCall &call)
         if (call.method == "GET")
             request.body.clear();
         request.cancel = call.cancel;
+        request.grace = call.grace;
         request.once = !call.repeatable;
 
         auto response = m_http.perform(request);
         if (!response) {
             last = response.error();
-            if (!last.transient() || !call.repeatable)
-                return fail(last);
+            unclear = unclear || !last.rejected;
+            if (!last.transient() || !(call.repeatable || last.rejected))
+                return giveUp(last);
             continue;
         }
         if (response->ok()) {
             const QJsonDocument json = QJsonDocument::fromJson(response->body);
-            return json.isArray() ? QJsonValue(json.array()) : QJsonValue(json.object());
+            if (isFromApple(*response))
+                return json.isArray() ? QJsonValue(json.array()) : QJsonValue(json.object());
         }
 
         last = errorFromResponse(*response);
-        if (isExpired(response->status) || response->status == 423) {
+        if (isFromApple(*response) && (isExpired(response->status) || response->status == 423)) {
             // Refused before anything was done, so repeating is always fine.
             if (auto renewed = renew(generation); !renewed)
-                return fail(renewed.error());
+                return giveUp(renewed.error());
             last.code = Errc::Server;
+            last.rejected = true;
             continue;
         }
-        if (last.code != Errc::Server || !(call.repeatable || last.rejected))
-            return fail(last);
+        if (last.code != Errc::Server)
+            return giveUp(last);
+        unclear = unclear || !last.rejected;
+        if (!call.repeatable && !last.rejected)
+            return giveUp(last);
     }
-    return fail(last);
 }
 
 } // namespace icloud

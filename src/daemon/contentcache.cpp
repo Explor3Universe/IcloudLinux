@@ -32,6 +32,8 @@ constexpr int kAttempts = 4;
 // Apple signs download addresses for an hour.
 constexpr auto kAddressLifetime = 50min;
 constexpr auto kReadTimeout = 90s;
+// How long reading outlasts a lost connection.
+constexpr auto kReadGrace = 60s;
 
 const QString kPartial = u".part"_s;
 
@@ -83,7 +85,7 @@ bool CachedFile::openLocked()
     m_fd = ::open(QFile::encodeName(m_path + kPartial).constData(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC,
                   0600);
     if (m_fd < 0 || ::ftruncate(m_fd, m_size) != 0) {
-        m_error = Error{Errc::Io, u"Cannot write to the cache: %1"_s.arg(qt_error_string())};
+        m_error = Error{.code = Errc::Io, .message = u"Cannot write to the cache: %1"_s.arg(qt_error_string())};
         return false;
     }
     if (m_blocks.empty())
@@ -168,14 +170,24 @@ void CachedFile::fetch(qsizetype first, qsizetype last, const CancelPtr &cancel)
 {
     const qint64 end = std::min<qint64>((last + 1) * kBlock, m_size);
     qint64 position = first * kBlock;
-    Error error{Errc::Network, {}};
+    Error error{.code = Errc::Network};
     bool renewAddress = false;
 
+    qint64 reached = position;
     for (int attempt = 0; attempt < kAttempts && position < end; ++attempt) {
+        if (position > reached) {
+            reached = position; // slowly, but it gets there
+            attempt = 1;
+        }
         if (attempt > 0)
             m_http.pause(std::chrono::milliseconds(250 << attempt));
+        // A program in the middle of a file rather waits than fails.
+        if (!m_http.awaitConnection(kReadGrace, cancel) && !cancel->cancelled()) {
+            error = {.code = Errc::Network, .message = u"no connection"_s};
+            break;
+        }
         if (cancel->cancelled()) {
-            error = {Errc::Cancelled, u"cancelled"_s};
+            error = {.code = Errc::Cancelled, .message = u"cancelled"_s};
             break;
         }
         auto url = address(renewAddress);
@@ -218,7 +230,7 @@ void CachedFile::fetch(qsizetype first, qsizetype last, const CancelPtr &cancel)
         };
         auto response = m_http.perform(request);
         if (otherVersion) {
-            error = {Errc::Changed, u"The file has changed in iCloud"_s};
+            error = {.code = Errc::Changed, .message = u"The file has changed in iCloud"_s};
             break;
         }
         if (!response) {
@@ -226,7 +238,7 @@ void CachedFile::fetch(qsizetype first, qsizetype last, const CancelPtr &cancel)
             if (!error.transient())
                 break;
         } else if (response->status == 403 || response->status == 404 || response->status == 410) {
-            error = {Errc::NotFound, u"The download address has expired"_s};
+            error = {.code = Errc::NotFound, .message = u"The download address has expired"_s};
             renewAddress = true;
         } else if (!response->ok()) {
             error = errorFromResponse(*response);

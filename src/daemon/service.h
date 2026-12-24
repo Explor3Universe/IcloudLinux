@@ -3,7 +3,9 @@
 
 #include "desktop.h"
 #include "mount.h"
+#include "networkwatch.h"
 
+#include <QDBusUnixFileDescriptor>
 #include <QPointer>
 #include <QProcess>
 #include <QSettings>
@@ -62,15 +64,20 @@ private Q_SLOTS:
 
 private:
     void setState(State state, const QString &error = {});
-    void connectToCloud();
+    // Finds out whether iCloud can be reached, and takes it from there.
+    void probe();
+    void probeSoon();
     void connected(const Result<void> &result);
+    bool wayOut() const;
+    void delaySleep();
     void finishSignIn(const QByteArray &output);
     void updateMount();
     void openAccount();
     void saveSession();
-    void networkChanged(bool reachable);
+    void networkChanged();
 
     HttpClient m_http;
+    NetworkWatch m_network;
     Session m_session;
     DriveApi m_drive;
     QSettings m_settings;
@@ -87,11 +94,21 @@ private:
     bool m_mountBusy = false; // on its way out, which may take a while
     bool m_signingOut = false;
     bool m_signInWanted = false;
+    bool m_probing = false;
+    bool m_probeAgain = false;
+    int m_failures = 0; // in a row
+    bool m_networkIsNew = false;
+    bool m_asleep = false;
+    std::atomic_bool m_missed = false; // see HttpClient::onMissed
+    std::atomic_bool m_proxied = false;
+    QDBusUnixFileDescriptor m_sleepDelay;
+    std::mutex m_keyring;
     Storage m_storage;
     QTimer m_saveTimer;
     QTimer m_retryTimer;
     QTimer m_storageTimer;
     QPointer<QProcess> m_login;
+    std::chrono::steady_clock::time_point m_probedAt;
     std::chrono::steady_clock::time_point m_complainedAt;
     std::chrono::steady_clock::time_point m_storageAt;
     // Blocking work that is neither a listing nor a transfer.

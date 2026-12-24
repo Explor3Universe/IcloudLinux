@@ -15,6 +15,7 @@ import random
 import re
 import shutil
 import signal
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -54,6 +55,46 @@ def wait_for(check, what, timeout=12):
     raise AssertionError(f"timed out: {what}")
 
 
+class Wire:
+    """The way to the server, with a pair of pliers."""
+
+    def __init__(self, port):
+        self.port, self.ends, self.intact = port, [], True
+        self.plug = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.plug.getsockname()[1]}"
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while True:
+            near, _ = self.plug.accept()
+            if not self.intact:
+                near.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\1\0\0\0\0\0\0\0")
+                near.close()
+                continue
+            far = socket.create_connection(("127.0.0.1", self.port))
+            self.ends += [near, far]
+            for source, sink in ((near, far), (far, near)):
+                threading.Thread(target=self.pump, args=(source, sink), daemon=True).start()
+
+    def pump(self, source, sink):
+        with contextlib.suppress(OSError):
+            while data := source.recv(65536):
+                sink.sendall(data)
+        for end in (source, sink):
+            with contextlib.suppress(OSError):
+                end.shutdown(socket.SHUT_RDWR)
+
+    def cut(self):
+        self.intact = False
+        for end in self.ends:
+            with contextlib.suppress(OSError):
+                end.shutdown(socket.SHUT_RDWR)
+        self.ends = []
+
+    def mend(self):
+        self.intact = True
+
+
 class Drive(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp(prefix="linuxicloud-", dir=os.environ.get("TEST_DIR")))
@@ -67,7 +108,8 @@ class Drive(unittest.TestCase):
         self.bus = subprocess.Popen(["dbus-daemon", f"--config-file={self.home}/bus.conf", "--print-address=1", "--nofork"],
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.env = os.environ | {
-            "DBUS_SESSION_BUS_ADDRESS": self.bus.stdout.readline().strip(),
+            "DBUS_SESSION_BUS_ADDRESS": (address := self.bus.stdout.readline().strip()),
+            "DBUS_SYSTEM_BUS_ADDRESS": address,
             "XDG_RUNTIME_DIR": str(self.home / "runtime"),
             "LINUXICLOUD_TEST_SERVER": self.url,
             "LINUXICLOUD_SESSION_FILE": str(self.home / "session.json"),
@@ -108,7 +150,7 @@ class Drive(unittest.TestCase):
         self.daemon.wait()
 
     def post(self, path, body):
-        request = urllib.request.Request(self.url + path, json.dumps(body).encode())
+        request = urllib.request.Request(self.url + path, json.dumps(body).encode(), {"X-Test": "1"})
         while True:
             try:
                 with urllib.request.urlopen(request) as answer:
@@ -1035,6 +1077,199 @@ class Drive(unittest.TestCase):
         self.control(expired=True)
         self.daemon = subprocess.Popen([DAEMON], env=self.env, stderr=self.log)
         wait_for(lambda: self.properties() and self.state() == "signed-out", "end of the session")
+
+    # ── The connection ─────────────────────────────────────────────────
+
+    def through_wire(self):
+        self.stop()
+        wire = Wire(int(self.url.rsplit(":", 1)[1]))
+        self.env["LINUXICLOUD_TEST_SERVER"] = wire.url
+        self.start()
+        return wire
+
+    def test_connections_are_reused(self):
+        self.call("List", "", "true")
+        before = self.control()["counters"]["connections"]
+        for number in range(6):
+            self.assertNotIn("Error", self.call("CreateFolder", "", str(number)))
+        # One of them is this question itself.
+        self.assertLessEqual(self.control()["counters"]["connections"] - before, 2)
+        self.assertEqual(len(self.cloud()), 6)
+
+    def test_nothing_is_sent_twice_behind_our_back(self):
+        """libcurl would, if a connection it had kept open breaks."""
+        self.call("CreateFolder", "", "first")
+        self.control(lose_answer=1)
+        self.assertIn("'name': <'second'>", self.call("CreateFolder", "", "second"))
+        self.assertEqual(self.control()["counters"]["folders"], 2)
+        self.assertEqual(sorted(self.cloud()), ["first", "second"])
+
+    def test_lost_answer_to_a_rename(self):
+        self.post("/createFolders", {"destinationDrivewsId": ROOT, "folders": [{"clientId": "x", "name": "folder"}]})
+        folder = self.cloud()["folder"]["drivewsid"]
+        self.put("a.txt", b"a")
+        os.listdir(self.mount)
+        self.control(lose_answer=1)
+        os.rename(self.mount / "a.txt", self.mount / "b.txt")
+        self.assertEqual(sorted(self.cloud()), ["b.txt", "folder"])
+        self.control(lose_answer=1)
+        os.rename(self.mount / "b.txt", self.mount / "folder/b.txt")
+        self.assertEqual(list(self.cloud(folder)), ["b.txt"])
+        self.assertEqual((self.mount / "folder/b.txt").read_bytes(), b"a")
+
+    def test_outage(self):
+        self.put("known.txt", b"known")
+        wire = self.through_wire()
+        self.assertEqual((self.mount / "known.txt").read_bytes(), b"known")
+        wire.cut()
+        self.call("List", "", "true")
+        wait_for(lambda: self.state() == "offline", "outage to be noticed")
+        self.assertEqual(os.listdir(self.mount), ["known.txt"])
+        self.assertEqual((self.mount / "known.txt").read_bytes(), b"known")
+        (self.mount / "new.txt").write_text("written offline")
+        os.remove(self.mount / "known.txt")
+        time.sleep(3)
+        self.assertEqual(os.listdir(self.mount), ["new.txt"])
+        self.assertEqual(list(self.cloud()), ["known.txt"])
+        wire.mend()
+        self.arrives("new.txt", b"written offline")
+        wait_for(lambda: "known.txt" in self.cloud(TRASH), "deletion")
+        self.assertEqual(self.state(), "online")
+        self.assertEqual(os.listdir(self.mount), ["new.txt"])
+
+    def test_long_outage_fails_fast_and_ends_on_demand(self):
+        self.post("/createFolders", {"destinationDrivewsId": ROOT, "folders": [{"clientId": "x", "name": "folder"}]})
+        folder = self.cloud()["folder"]["drivewsid"]
+        self.put("a.txt", b"a", folder)
+        wire = self.through_wire()
+        os.listdir(self.mount)
+        wire.cut()
+        self.call("List", "", "true")
+        wait_for(lambda: self.state() == "offline", "outage to be noticed")
+        time.sleep(16)
+        started = time.monotonic()
+        self.assertIn("Error.network", self.call("List", folder, "true"))
+        self.assertLess(time.monotonic() - started, 1)
+        time.sleep(12)  # by now it looks only every now and then
+        wire.mend()
+        self.call("List", folder, "true")
+        wait_for(lambda: self.state() == "online", "someone asking for a file to wake it up", 5)
+        self.assertEqual(os.listdir(self.mount / "folder"), ["a.txt"])
+
+    def test_film_goes_on_after_a_short_break(self):
+        data = random.randbytes(60_000_000)
+        self.put("film.mp4", data)
+        wire = self.through_wire()
+        with open(self.mount / "film.mp4", "rb", buffering=0) as film:
+            seen = film.read(3_000_000)
+            wire.cut()
+            threading.Timer(5, wire.mend).start()
+            while part := film.read(1_000_000):
+                seen += part
+        self.assertTrue(seen == data)
+
+    def test_downloads_go_on_where_they_broke_off(self):
+        data = random.randbytes(6_000_000)
+        self.put("a.bin", data)
+        os.listdir(self.mount)
+        self.control(cut=5)
+        self.assertTrue((self.mount / "a.bin").read_bytes() == data)
+
+    def test_hotel_login_page_does_not_sign_out(self):
+        self.control(portal=True)
+        self.assertIn("Error.", self.call("List", "", "true"))
+        self.assertEqual(self.state(), "online")
+        self.stop()
+        self.daemon = subprocess.Popen([DAEMON], env=self.env, stderr=self.log)
+        wait_for(lambda: self.properties() and self.state() == "offline", "failed start")
+        self.control(portal=False)
+        wait_for(lambda: self.state() == "online" and os.path.ismount(self.mount), "connection")
+
+    def test_only_the_last_step_is_repeated(self):
+        self.control(refuse=1)
+        data = random.randbytes(3_000_000)
+        (self.mount / "large.bin").write_bytes(data)
+        self.arrives("large.bin", data)
+        counters = self.control()["counters"]
+        self.assertEqual((counters["puts"], counters["commits"]), (1, 2))
+
+    def test_lost_answer_and_then_busy(self):
+        self.put("doc.txt", b"old")
+        self.call("List", "", "true")
+        self.control(lose_answer=1, busy_after_loss=8)
+        with open(self.mount / "doc.txt", "ab") as file:
+            file.write(b" and new")
+        wait_for(lambda: self.control()["mood"]["lose_answer"] == 0, "commit")
+        wait_for(lambda: "'waiting'" in self.call("Transfers") or "'done'" in self.call("Transfers"), "end", 30)
+        wait_for(lambda: "'done'" in self.call("Transfers"), "transfer", 30)
+        self.assertEqual(self.names(), ["doc.txt"])
+        self.assertEqual(self.contents(self.cloud()["doc.txt"]), b"old and new")
+
+    def test_a_device_has_to_agree(self):
+        self.put("a.txt", b"a")
+        self.call("List", "", "true")
+        self.control(pcs=True, approval=1)
+        started = time.monotonic()
+        for _ in range(2):  # nobody waits for that
+            self.assertIn("Error", self.call("List", "", "true"))
+            self.assertEqual(self.state(), "approval")
+        self.assertEqual(os.listdir(self.mount), ["a.txt"])
+        self.assertLess(time.monotonic() - started, 4)
+        wait_for(lambda: self.state() == "online", "approval", 20)
+        self.assertIn("a.txt", self.call("List", "", "true"))
+        self.assertEqual((self.mount / "a.txt").read_bytes(), b"a")
+
+    def test_saving_without_a_connection_does_not_wait(self):
+        self.put("doc.txt", b"old")
+        self.put("other.txt", b"x")
+        wire = self.through_wire()
+        os.listdir(self.mount)
+        wire.cut()
+        self.call("List", "", "true")
+        wait_for(lambda: self.state() == "offline", "outage to be noticed")
+        started = time.monotonic()
+        os.remove(self.mount / "other.txt")
+        time.sleep(0.6)
+        self.save_like_an_editor("doc.txt", b"new")
+        self.assertLess(time.monotonic() - started, 3)
+        wire.mend()
+        self.arrives("doc.txt", b"new")
+        wait_for(lambda: list(self.cloud()) == ["doc.txt"], "deletion")
+
+    def test_waits_as_long_as_the_server_wants(self):
+        self.put("a.txt", b"a")
+        self.control(fail=1, retry_after=2)
+        started = time.monotonic()
+        self.assertIn("a.txt", self.call("List", "", "true"))
+        self.assertGreater(time.monotonic() - started, 1.9)
+
+    def test_sleep(self):
+        try:
+            logind = subprocess.Popen([sys.executable, HERE / "fakelogind.py"], env=self.env, text=True,
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            if logind.stdout.readline() != "ready\n":
+                self.skipTest("needs PyGObject")
+            self.put("a.txt", b"a")
+            self.put("b.txt", b"b")
+            self.stop()
+            self.start()
+            self.assertEqual(logind.stdout.readline(), "delayed\n")
+            for name in ("a.txt", "b.txt"):  # the second time after having slept
+                os.remove(self.mount / name)
+                logind.stdin.write("sleep\n")
+                logind.stdin.flush()
+                self.assertEqual(logind.stdout.readline(), "released\n")
+                self.assertIn(name, self.cloud(TRASH), "went to sleep with something left to say")
+                logind.stdin.write("wake\n")
+                logind.stdin.flush()
+                self.assertEqual(logind.stdout.readline(), "delayed\n")
+                self.assertNotIn("Error", self.call("List", "", "true"))
+                self.assertEqual(self.state(), "online")
+        finally:
+            logind.kill()
+            logind.wait()
+            logind.stdin.close()
+            logind.stdout.close()
 
     # ── The window ─────────────────────────────────────────────────────
 

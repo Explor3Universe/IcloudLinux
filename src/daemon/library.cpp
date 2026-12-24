@@ -55,6 +55,7 @@ constexpr int kParallelListings = 4;
 // click shows its contents at once.
 constexpr int kListAhead = 6;
 constexpr auto kTrashDelay = 400ms;
+constexpr auto kTrashRetry = 30s;
 constexpr qsizetype kTrashAtOnce = 50;
 
 const QString kLocalPrefix = u"local:"_s;
@@ -177,7 +178,7 @@ Library::Library(DriveApi &drive, ContentCache &cache, const QString &draftDirec
     m_trashTimer.setInterval(kTrashDelay);
     connect(&m_trashTimer, &QTimer::timeout, this, [this] {
         if (m_trashHolds > 0)
-            m_trashTimer.start();
+            m_trashTimer.start(kTrashDelay);
         else
             m_pool.start([this] { finishTrashing(); }, 2);
     });
@@ -488,7 +489,7 @@ bool Library::merge(const NodePtr &folder, const Listing &listing, Clock::time_p
             continue;
         if (m_leftovers.remove(item.document)) {
             m_leaving.insert(item.id, item);
-            QMetaObject::invokeMethod(&m_trashTimer, qOverload<>(&QTimer::start));
+            sendTrashSoon();
             continue;
         }
         const NodePtr known = m_nodes.value(item.id);
@@ -721,6 +722,15 @@ Result<Entry> Library::createFolder(const QString &parentId, const QString &name
             return fail(Errc::Exists, u"There is already a \"%1\""_s.arg(shown));
     }
     auto item = m_drive.createFolder(parentId, nameToCloud(name));
+    if (!item && item.error().unclear) {
+        // There was none of that name, so if there is one now, it is ours.
+        if (const auto listing = m_drive.list(folderFromId(parentId))) {
+            for (const Item &there : listing->items) {
+                if (there.isFolder() && nameFromCloud(there.name) == shown)
+                    item = there;
+            }
+        }
+    }
     if (!item) {
         if (item.error().code == Errc::Refused) {
             // Apple does not say why. Usually the name is taken.
@@ -945,7 +955,7 @@ Result<void> Library::trashSoon(const QString &id, Unsent unsent)
             m_leaving.insert(item.id, item);
         }
     }
-    QMetaObject::invokeMethod(&m_trashTimer, qOverload<>(&QTimer::start));
+    sendTrashSoon();
     deliver();
     return {};
 }
@@ -967,6 +977,11 @@ Result<void> Library::trashEmptyFolder(const QString &id, const Interrupted &int
     return trashSoon(id, Discard);
 }
 
+void Library::sendTrashSoon()
+{
+    QMetaObject::invokeMethod(&m_trashTimer, [this] { m_trashTimer.start(kTrashDelay); });
+}
+
 void Library::finishTrashing()
 {
     std::lock_guard trashing(m_trashing);
@@ -979,6 +994,7 @@ void Library::finishTrashing()
         return;
 
     QSet<QString> disturbed;
+    bool later = false;
     for (qsizetype start = 0; start < items.size(); start += kTrashAtOnce) {
         const QList<Item> batch = items.mid(start, kTrashAtOnce);
         const auto results = m_drive.trash(batch);
@@ -989,8 +1005,19 @@ void Library::finishTrashing()
                 // Outdated. Take what the folder has now, if it is still there.
                 if (const auto siblings = m_drive.list(folderFromId(item.parent))) {
                     const auto found = std::ranges::find(siblings->items, item.id, &Item::id);
-                    result = found != siblings->items.cend() ? trashNow(*found) : item;
+                    if (found == siblings->items.cend())
+                        result = item;
+                    else if (!item.isFolder() && isOtherVersion(*found, item))
+                        result = fail(Errc::Changed, u"It was changed on another device"_s);
+                    else
+                        result = trashNow(*found);
+                } else {
+                    result = fail(siblings.error());
                 }
+            }
+            if (!result && result.error().transient()) {
+                later = true; // stays hidden until then
+                continue;
             }
             std::lock_guard lock(m_mutex);
             // Unless its folder has followed in the meantime.
@@ -1003,6 +1030,10 @@ void Library::finishTrashing()
             disturbed.insert(item.parent);
             Q_EMIT trashingFailed(nameFromCloud(item.name), result.error());
         }
+    }
+    if (later) {
+        qCInfo(lcLibrary) << "Deleting has to wait for iCloud";
+        QMetaObject::invokeMethod(&m_trashTimer, [this] { m_trashTimer.start(kTrashRetry); });
     }
     // What could not be deleted has to come back.
     for (const QString &folderId : std::as_const(disturbed)) {
@@ -1442,6 +1473,12 @@ Result<std::optional<Library::Sending>> Library::prepareToSend(const QString &id
         file = node(id);
         if (!file || !file->draft || !file->draft->dirty || file->draft->writers > 0)
             return std::nullopt;
+        // Or iCloud would give the new one a number.
+        const bool taken = std::ranges::any_of(std::as_const(m_leaving), [&file](const Item &item) {
+            return item.parent == file->item.parent && item.name == file->item.name;
+        });
+        if (taken)
+            return fail(Errc::Server, u"The file it replaces is not deleted yet"_s);
         unclear = file->draft->attempt.open();
     }
     if (unclear) {
@@ -1521,7 +1558,7 @@ void Library::endCommit(const Sending &sending, const Result<Item> &result)
         if (!result) {
             // A plain "no" settles it. After a broken connection it may be
             // either way, and the next attempt starts with finding out.
-            if (!result.error().transient() || result.error().rejected)
+            if (!result.error().unclear)
                 sending.draft->attempt = {};
             if (ours)
                 saveNote(file);

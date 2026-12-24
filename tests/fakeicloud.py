@@ -11,13 +11,21 @@ screenshots need neither an account nor the network:
 POST /control changes its mood: {"latency": 0.3}, {"fail": 2, "status": 503},
 {"expire": true}, {"quota": true}, {"lose_answer": 1} (does what a commit asks
 for and breaks the connection), {"hang": true} (never answers),
-{"late_answer": 0.5} (commits at once, but says so only later).
+{"late_answer": 0.5} (commits at once, but says so only later),
+{"portal": true} (something else answers with a web page), {"refuse": 2}
+(turns the next commits away for a moment), {"cut": 3} (breaks off the next
+downloads in the middle), {"retry_after": 2} (goes along with "fail"),
+{"busy_after_loss": 8} (turns that many changes away after a lost answer),
+{"pcs": true, "approval": 1} (Advanced Data Protection: a device agrees after
+having been asked that many times in vain).
+The counters tell what has arrived: requests, connections, commits, puts.
 """
 
 import argparse
 import hashlib
 import json
 import re
+import socket
 import threading
 import time
 import uuid
@@ -36,8 +44,10 @@ nodes: dict[str, dict] = {}  # drivewsid -> node
 blobs: dict[str, bytes] = {}  # checksum -> contents
 pending: dict[str, str] = {}  # upload token -> document id
 mood = {"latency": 0.0, "fail": 0, "status": 503, "expired": False, "quota": False, "bandwidth": 0,
-        "lose_answer": 0, "hang": False, "late_answer": 0}
-counters = {"etag": 1, "requests": 0, "ranges": 0}
+        "lose_answer": 0, "hang": False, "late_answer": 0, "portal": False, "refuse": 0, "cut": 0,
+        "retry_after": 0, "busy_after_loss": 0, "busy": 0,
+        "pcs": False, "approval": 0}
+counters = {"etag": 1, "requests": 0, "ranges": 0, "connections": 0, "commits": 0, "puts": 0, "folders": 0}
 
 
 def stamp(seconds):
@@ -113,6 +123,12 @@ def descendants(node):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+
+    def setup(self):
+        super().setup()
+        with lock:
+            counters["connections"] += 1
 
     def log_message(self, *args):
         pass
@@ -133,8 +149,13 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.wfile.write(data)
 
-    def refuse(self, status, code, reason=""):
-        self.answer({"error_code": code, "serverErrorCode": code, "reason": reason or code}, status)
+    def refuse(self, status, code, reason="", headers=()):
+        self.answer({"error_code": code, "serverErrorCode": code, "reason": reason or code}, status, headers)
+
+    def hang_up(self):
+        mood["busy"], mood["busy_after_loss"] = mood["busy_after_loss"], 0
+        self.close_connection = True
+        self.connection.shutdown(socket.SHUT_RDWR)
 
     def do_GET(self):
         self.handle_request(b"")
@@ -177,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
                 add(ROOT, wanted["folder"])
                 add(ROOT, wanted["library"], kind="APP_LIBRARY")
             return self.answer({})
+        if mood["portal"]:
+            return self.answer(b"<html>Welcome to the hotel</html>", 403, [("Content-Type", "text/html")])
         while mood["hang"]:
             time.sleep(0.05)
         time.sleep(mood["latency"])
@@ -184,17 +207,23 @@ class Handler(BaseHTTPRequestHandler):
             counters["requests"] += 1
             if mood["fail"] > 0:
                 mood["fail"] -= 1
-                return self.refuse(mood["status"], "TRY_AGAIN_LATER")
+                wait = [("Retry-After", str(mood["retry_after"]))] if mood["retry_after"] else []
+                return self.refuse(mood["status"], "TRY_AGAIN_LATER", headers=wait)
         if path.startswith("/blob/"):
             return self.blob(path[6:])
         if path.startswith("/setup/ws/1/"):
             return self.account(path[12:], body)
+        if mood["pcs"] and "PCS-Documents" not in (self.headers["Cookie"] or "") and "X-Test" not in self.headers:
+            return self.refuse(421, "PCS_REQUIRED")
         if mood["expired"]:
             return self.refuse(421, "AUTHENTICATION_FAILED", "Missing X-APPLE-WEBAUTH-TOKEN cookie")
         if path.startswith("/put/"):
             return self.put(path[5:], body)
         payload = json.loads(body) if body else None
         change = path[1:] not in ("retrieveItemDetailsInFolders",) and "upload/web" not in path and self.command == "POST"
+        if change and mood["busy"] > 0:
+            mood["busy"] -= 1
+            return self.refuse(409, "ZONE_BUSY", "There was a concurrent write. Retry request")
         if change and not zone.acquire(blocking=False):
             return self.refuse(409, "ZONE_BUSY", "There was a concurrent write. Retry request")
         try:
@@ -223,17 +252,24 @@ class Handler(BaseHTTPRequestHandler):
                 "storageUsageInfo": {"usedStorageInBytes": sum(used.values()),
                                      "totalStorageInBytes": 200 * 2**30},
             })
+        if what == "requestPCS":
+            mood["approval"] -= 1
+            if mood["approval"] >= 0:
+                return self.answer({"status": "failure", "message": "Requested the device to upload cookies."})
+            return self.answer({"status": "success"}, headers=[
+                ("Set-Cookie", "X-APPLE-WEBAUTH-PCS-Documents=1; Path=/; Max-Age=1000")])
         if what == "accountLogin":
             token = json.loads(body).get("dsWebAuthToken")
             if token not in ("good", "other"):
-                return self.refuse(421, "AUTHENTICATION_FAILED")
+                return self.answer({"success": False, "reasonCode": "9000", "error": "Invalid Session Token"}, 400)
             mood["expired"] = False
             mood["account"] = "2" if token == "other" else "1"
         elif what == "validate" and mood["expired"]:
             return self.refuse(421, "AUTHENTICATION_FAILED")
         self.answer({
             "dsInfo": {"dsid": mood.get("account", "1"), "fullName": "Alex Appleseed", "appleId": "alex@icloud.com"},
-            "webservices": {key: {"url": base, "status": "active"} for key in ("drivews", "docws", "account")},
+            "webservices": {key: {"url": base, "status": "active", "pcsRequired": mood["pcs"]}
+                            for key in ("drivews", "docws", "account")},
         }, headers=[("Set-Cookie", "X-APPLE-WEBAUTH-TOKEN=1; Path=/; Max-Age=1000")])
 
     def drive(self, what, payload):
@@ -252,6 +288,10 @@ class Handler(BaseHTTPRequestHandler):
             if any(full_name(n) == wanted["name"] for n in children(parent)) or "/" in wanted["name"]:
                 return self.answer({"folders": [{"clientId": wanted["clientId"], "status": "UNKNOWN"}]})
             node = add(parent, wanted["name"])
+            counters["folders"] += 1
+            if mood["lose_answer"] > 0:
+                mood["lose_answer"] -= 1
+                return self.hang_up()
             return self.answer({"folders": [public(node, clientId=wanted["clientId"], status="OK")]})
 
         if what == "moveItemsToTrash":
@@ -284,6 +324,9 @@ class Handler(BaseHTTPRequestHandler):
             node.pop("dateExpiration", None)
             rename(node, free_name(full_name(node), node["parentId"], node))
         node["etag"] = new_etag()
+        if mood["lose_answer"] > 0:
+            mood["lose_answer"] -= 1
+            return self.hang_up()
         self.answer({"items": [public(node, status="OK")]})
 
     def documents(self, what, query, payload):
@@ -299,6 +342,10 @@ class Handler(BaseHTTPRequestHandler):
             document = str(uuid.uuid4()).upper()
             return self.answer([{"document_id": document, "url": f"{base}/put/{document}"}])
         if what == "update/documents":
+            counters["commits"] += 1
+            if mood["refuse"] > 0:
+                mood["refuse"] -= 1
+                return self.refuse(503, "INTERNAL_FAILURE")
             document, data = payload["document_id"], blobs[payload["data"]["signature"]]
             name = payload["path"]["path"]
             folder = payload["path"]["starting_document_id"]
@@ -323,8 +370,7 @@ class Handler(BaseHTTPRequestHandler):
                 lock.acquire()
             if mood["lose_answer"] > 0:
                 mood["lose_answer"] -= 1
-                self.close_connection = True
-                return self.connection.close()
+                return self.hang_up()
             return self.answer({"results": [{"status": {"status_code": 0}, "document": {
                 "document_id": document, "name": full_name(node), "size": node["size"], "etag": node["etag"],
                 "zone": ZONE, "mtime": int(modified) * 1000}}]})
@@ -335,11 +381,24 @@ class Handler(BaseHTTPRequestHandler):
         data = BytesParser().parsebytes(head + body).get_payload()[0].get_payload(decode=True)
         checksum = hashlib.sha1(data).hexdigest()
         blobs[checksum] = data
+        with lock:
+            counters["puts"] += 1
         self.answer({"singleFile": {"fileChecksum": checksum, "referenceChecksum": checksum,
                                     "wrappingKey": "k", "receipt": "r", "size": len(data)}})
 
     def blob(self, checksum):
         data = blobs[checksum]
+        with lock:
+            cut = mood["cut"] > 0 and len(data) > 65536
+            mood["cut"] -= cut
+        if cut:
+            first = int(re.match(r"bytes=(\d+)", self.headers.get("Range", "bytes=0"))[1])
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {first}-{len(data) - 1}/{len(data)}")
+            self.send_header("Content-Length", str(len(data) - first))
+            self.end_headers()
+            self.wfile.write(data[first:first + 50_000])
+            return self.hang_up()
         if match := re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "")):
             counters["ranges"] += 1
             first, last = int(match[1]), int(match[2] or len(data) - 1)

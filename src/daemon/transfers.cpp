@@ -144,7 +144,9 @@ void Transfers::run(const JobPtr &job, const CancelPtr &cancel)
     }
     qCInfo(lcTransfers) << "Interrupted:" << job->info.name << error.message;
     setState(job, Transfer::Waiting, error);
-    const auto delay = std::min<std::chrono::seconds>(kFirstRetry * (1 << std::min(job->attempts++, 6)), kLastRetry);
+    const auto delay = std::max(
+        std::min<std::chrono::seconds>(kFirstRetry * (1 << std::min(job->attempts++, 6)), kLastRetry),
+        std::chrono::seconds(error.retryAfter));
     QMetaObject::invokeMethod(this, [this, job, delay] {
         QTimer::singleShot(delay, this, [this, job] {
             if (inState(Transfer::Waiting).contains(job))
@@ -338,6 +340,10 @@ Result<void> Transfers::runDraft(Job &job)
     upload.modified = sending.draft->modified;
     upload.cancel = job.active;
     upload.progress = [this, &job](qint64 sent) { progress(job, sent); };
+    if (job.receiptRevision != sending.revision)
+        job.receipt.reset();
+    job.receiptRevision = sending.revision;
+    upload.receipt = &job.receipt;
     bool committing = false;
     upload.confirm = [&](const QString &document, const QByteArray &signature) {
         return committing = m_library.beginCommit(sending, document, signature);
@@ -413,6 +419,7 @@ Result<void> Transfers::runUpload(Job &job, const QString &file, const QString &
         job.attempt = document;
         return true;
     };
+    upload.receipt = &job.receipt;
     std::optional<Item> arrived;
     if (!job.attempt.isEmpty()) {
         // The connection broke at the last moment. Better look than have two.

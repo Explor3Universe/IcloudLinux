@@ -138,6 +138,8 @@ public:
     // Sends off what is waiting. Anything that may need a name which has just
     // become free has to do this first.
     void finishTrashing();
+    // The same without waiting, when the connection is back.
+    void sendTrashSoon();
 
     Result<QList<Item>> trashed();
     Result<QList<Item>> insideTrashed(const Item &folder);

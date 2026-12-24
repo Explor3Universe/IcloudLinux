@@ -26,7 +26,7 @@ BuildRequires:  cmake(Qt6DBus)
 BuildRequires:  cmake(Qt6Quick)
 BuildRequires:  cmake(Qt6WebEngineWidgets)
 BuildRequires:  pkgconfig(fuse3) >= 3.12
-BuildRequires:  pkgconfig(libcurl)
+BuildRequires:  pkgconfig(libcurl) >= 8.16
 BuildRequires:  pkgconfig(libsecret-1)
 
 Requires:       fuse3

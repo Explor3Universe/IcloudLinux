@@ -21,12 +21,13 @@
 
 | Part | What it does |
 |---|---|
-| `src/cloud` | The web protocol. Blocking calls on a pool of libcurl handles, usable from any thread. |
+| `src/cloud` | The web protocol. Blocking calls on top of libcurl, usable from any thread. |
 | `src/daemon/library` | The drive as a tree that fills up as it is looked at, and every change to it. |
 | `src/daemon/contentcache` | Contents of files, block by block, with read-ahead. |
 | `src/daemon/transfers` | Uploads and downloads with progress, retries and cancelling. |
 | `src/daemon/mount`, `trashfolder` | The FUSE filesystem. |
-| `src/daemon/service`, `desktop` | Signing in, network changes, suspend; places, notifications, Plasma's job list. |
+| `src/daemon/service`, `desktop` | Signing in, the state of the connection, suspend; places, notifications, Plasma's job list. |
+| `src/daemon/networkwatch` | Which way the packets to iCloud take, from the kernel's routing table. |
 | `src/login` | A window with Apple's sign-in page. A process of its own, so that the browser engine is gone afterwards. |
 | `src/ui` | The QML module both faces are made of: models over D-Bus and the common components. |
 | `src/app`, `plasmoid` | The window and the widget. |
@@ -48,6 +49,28 @@ There is no timer and no local mirror.
   uploads the draft as a new version of the existing document (`modify_file`), which keeps its history and its links.
 - **Deleting.** What is deleted disappears at once and is reported to iCloud a moment later, in one request. If a folder
   is emptied and removed (`rm -r`), only the folder is sent, so it can be restored whole.
+
+## The connection
+
+- **Small requests** of all threads share one HTTP/2 connection per server (`cloud/multiplexer`), like in a browser.
+  **Contents** travel on connections of their own, up to a few side by side. Two minutes after the last request
+  everything is closed, and nothing wakes the computer up any more.
+- **A dead connection** is noticed by the lack of any packet from the other side, after 12 seconds, or 45 in the middle
+  of a file. That says nothing about a server that takes its time: listing the trash may well take Apple ten seconds.
+- **Changes of the network** come from the kernel (netlink), whoever makes them: NetworkManager, a VPN, a script. What
+  is under way on an address that no longer leads out fails at once and is repeated over the new way.
+- **Without a connection** requests wait for up to 15 seconds after the loss, reading for up to 60, and then fail right
+  away. The service looks again after 3 seconds, 6, 12 … 5 minutes, and at once when the network changes or someone asks
+  for a file. Uploads and deletions wait and go on by themselves.
+- **Before the computer sleeps**, logind grants the daemon a moment to let changes under way finish.
+- **A request that changes something** never leaves the computer twice. libcurl would do that if a connection it has
+  kept open breaks; `HttpRequest::once` forbids it. `Error::unclear` says that the answer got lost and one has to look,
+  `Error::rejected` that nothing has happened.
+- **After an upload** only the last step is repeated if that one fails. The contents are at Apple already.
+- **The session** ends only when Apple says so twice, a few seconds apart. Answers of anything else in between, like the
+  login page of a hotel, do not count: Apple's servers call themselves `AppleHttpServer`.
+- **Proxies** are those of the desktop's settings.
+- systemd restarts the service if it hangs (`WatchdogSec`).
 
 ## Rules that keep files safe
 
@@ -85,6 +108,9 @@ Found out by trying, December 2026:
   and repeated when turned away.
 - `deleteItems` erases an item for good wherever it is, not only in the trash. `Library::erase` looks into the trash first.
 - Download addresses are signed for 60 minutes and support ranges.
+- Everything speaks HTTP/2. Seven listings over one connection take as long as over seven.
+- `accountLogin` turns down an old token with 400 and the reason 9000, everything else says 421 without its cookies.
+- Right after something was moved to the trash, a listing of the trash may not show it yet.
 - File names keep whatever Unicode form they came in. macOS likes it decomposed; the library composes them.
 - Pages, Keynote and similar documents may be folders. They download as an archive with a size of its own.
 
@@ -115,4 +141,4 @@ gdbus call --session -d io.github.Explor3Universe.LinuxIcloud -o /io/github/Expl
 
 `tests/integration.py` starts the real daemon with its own bus, its own directories and `tests/fakeicloud.py`, and uses
 the mounted folder the way programs do. The fake server can be slow, busy, full or refuse, see its head. Whatever turns
-out to be different at Apple belongs into it.
+out to be different at Apple belongs into it. `tests/networkwatch.cpp` plays with networks in a namespace of its own.

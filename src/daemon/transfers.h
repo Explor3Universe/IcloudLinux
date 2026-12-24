@@ -68,6 +68,8 @@ private:
         std::mutex running; // a restart waits for the run before it
         QString draft; // id in the library
         QString attempt; // the document it may have become when the answer got lost
+        std::optional<UploadReceipt> receipt; // see UploadJob
+        unsigned receiptRevision = 0; // of the draft it is for
         int attempts = 0;
         qint64 reported = 0;
         std::chrono::steady_clock::time_point reportedAt;

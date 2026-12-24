@@ -18,7 +18,7 @@ include(FeatureSummary)
 
 find_package(Qt6 6.7 REQUIRED COMPONENTS Core Network DBus Gui Qml Quick QuickControls2 Widgets WebEngineWidgets Test)
 find_package(KF6 6.0 REQUIRED COMPONENTS I18n Kirigami)
-find_package(CURL 8.0 REQUIRED)
+find_package(CURL 8.16 REQUIRED) # CURLMOPT_NETWORK_CHANGED
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(FUSE3 REQUIRED IMPORTED_TARGET fuse3>=3.12)
 pkg_check_modules(SECRET REQUIRED IMPORTED_TARGET libsecret-1)
