@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QString>
+
+namespace icloud::paths {
+
+inline const QString kLogin = QStringLiteral("@KDE_INSTALL_FULL_LIBEXECDIR@/linuxicloud-login");
+
+} // namespace icloud::paths

@@ -1,127 +1,70 @@
 # LinuxIcloud
 
-Native iCloud Drive integration for Linux. Mounts your iCloud Drive at `~/iCloud/`
-via FUSE3 and adds a KDE Plasma 6 system tray widget for management.
+iCloud Drive for the Linux desktop: a folder, a window and a KDE Plasma widget.
 
-> Status: working alpha. Tested on Fedora 43 / KDE Plasma 6.
+![The window and the widget](docs/screenshots/overview.webp)
 
-## Features
+Files stay in iCloud and are fetched when you open them. Nothing is synchronised and nothing is copied to the
+computer in advance.
 
-- **FUSE3 mount** at `~/iCloud/` — read, write, create, delete, rename via any file
-  manager (Dolphin, Nautilus) or command line. Files are uploaded to iCloud
-  automatically.
-- **Real iCloud Drive trash** — local `rm` moves files to iCloud Trash; restore or
-  permanently purge them from the plasmoid.
-- **KDE Plasma 6 plasmoid** — premium UI showing storage usage from Apple's
-  servers (covers Drive + Photos + Backups + Mail), sync status, paired Apple
-  devices with real device photos, last refresh time, login + 2FA flow.
-- **2FA login + persistent session** — log in once via the widget; cookies are
-  saved so subsequent daemon starts authenticate silently.
-- **Server-reported quota** — `df ~/iCloud` returns the real Apple plan size,
-  not a fabricated value.
-- **Russian + English localization** based on system locale.
-- **Smart upload pipeline** — exponential backoff on failures, lost-update
-  protection (concurrent edits during upload aren't lost), pure-rename
-  detection (uses iCloud rename API instead of re-uploading), automatic orphan
-  cleanup, refresh watchdog.
+- **A folder at `~/iCloud`** that every program can use. A film starts playing after the first megabytes, a saved
+  document becomes a new version of the same document, and the Delete key moves things to iCloud's
+  Recently Deleted, from where Dolphin and Nautilus can put them back.
+- **A window** to browse, search, upload, download, rename and move files, restore deleted ones and see what fills the
+  storage.
+- **A widget** for the system tray with the latest files and what is being uploaded. Drop files on it, or right on its
+  icon, to upload them.
+- **Signing in on Apple's own page**, with two-factor codes and everything else Apple asks for. The program never sees
+  the password. The session is kept in the desktop's keyring (KWallet, GNOME Keyring).
+- **Uploads survive** a lost connection, a full storage and a crash. They go on when they can.
+- English and Russian.
 
-## Architecture
+This is an independent project. It is not made or supported by Apple, and it talks to the same private interface that
+icloud.com uses: Apple may change it at any time.
 
-Three cooperating processes:
+**Status:** 1.0.0 is not released yet. The automated tests pass against a fake iCloud, but signing in through the new
+window with a two-factor code has not been tried on a real account so far.
 
-```
-+--------------------+      gdbus call      +-----------------------+
-| KDE Plasma 6       |--------------------->|                       |
-| plasmoid (QML)     |    me.linuxicloud    |                       |
-+--------------------+    D-Bus interface   |                       |
-                                            |  linuxicloud-daemon   |
-+--------------------+      libfuse3        |  C++ / Qt6            |
-| ~/iCloud (FUSE)    |<---------------------|                       |
-| read / write       |    worker thread     |  - Drive sync engine  |
-+--------------------+                      |  - SQLite metadata    |
-                                            |  - FUSE mount         |
-                                            |  - D-Bus adapter      |
-                                            +-----------+-----------+
-                                                        |
-                                          NDJSON over stdin/stdout
-                                                        |
-                                            +-----------v-----------+
-                                            |  icloud_helper.py     |
-                                            |  Python subprocess    |
-                                            |  wraps `pyicloud`     |
-                                            +-----------+-----------+
-                                                        |
-                                                        v  HTTPS
-                                              Apple iCloud Drive API
-```
+## Install
 
-The C++ daemon owns the FUSE mount, the SQLite metadata cache, the upload /
-refresh tick loop, and the D-Bus interface. The Python helper exists because
-Apple's iCloud Drive API uses SRP-6a authentication and a constantly-changing
-private endpoint surface — `pyicloud` already handles all of that, so wrapping
-it as a subprocess is far less work than reimplementing in C++.
-
-## Project layout
-
-```
-src/
-├── daemon/main.cpp                 # entry point
-├── service/linuxicloudservice.{h,cpp}    # orchestrator
-├── config/{config,paths}.{h,cpp,in}      # JSON config + install paths
-├── fuse/fusemount.{h,cpp}                # libfuse3 wrapper
-├── models/{drivenode.h, syncstate.{h,cpp}}  # SQLite WAL state
-├── sync/{syncengine,pythonbridge}.{h,cpp}   # upload/refresh + NDJSON bridge
-└── dbus/linuxiclouddbusadaptor.h          # me.linuxicloud.Manager
-
-python/icloud_helper.py             # NDJSON ↔ pyicloud
-plasmoid/contents/ui/               # KDE Plasma 6 widget (QML)
-data/                               # systemd unit + D-Bus service files
-docs/                               # design notes + follow-ups
-DOCS.md                             # full technical reference (~6500 lines)
-```
-
-## Building (Fedora 43)
+Fedora 44, KDE Plasma 6. Building in a container needs nothing but Podman:
 
 ```bash
-sudo dnf install cmake gcc-c++ qt6-qtbase-devel fuse3-devel sqlite-devel \
-                 pkgconfig systemd-rpm-macros python3-pyicloud
-./build.sh --skip-deps
-sudo dnf install out/linuxicloud-*.rpm
+./build.sh --container
+sudo dnf install ./out/linuxicloud-1.0.0-1.*.x86_64.rpm ./out/linuxicloud-plasmoid-1.0.0-1.*.noarch.rpm
 ```
 
-After install:
+Then open **iCloud Drive** from the application menu and sign in. The widget is in *System Tray Settings → Entries*, in
+case it does not show up by itself. For the folder to be there right after login, turn on *Start when I log in* in the
+settings.
+
+On first sign-in the folder is added to the sidebar of file managers and excluded from KDE's file indexing (Baloo),
+which would otherwise read, and so download, every file. If you back up your home directory, make sure the backup stays
+on one filesystem (`restic --one-file-system`, `rsync -x`, `borg --one-file-system`).
+
+## Good to know
+
+- The date of a file already in iCloud cannot be changed, and owners and permissions do not exist there. Programs that
+  try are told it worked.
+- Lock files, swap files and unfinished downloads (`.~lock.*#`, `.*.swp`, `*.part` …) stay on the computer.
+- With Advanced Data Protection, one of your devices has to allow access first, as for icloud.com.
+- `LINUXICLOUD_SESSION_FILE=/path` keeps the session in a file (mode 600) where there is no keyring.
+- `journalctl --user -u linuxicloud-daemon` shows what the service is doing;
+  `QT_LOGGING_RULES="linuxicloud.*.debug=true"` adds every request.
+
+## Development
+
+How it works inside: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```bash
-systemctl --user start linuxicloud-daemon
+cmake -B build -G Ninja && ninja -C build
+ctest --test-dir build --output-on-failure   # against a fake iCloud, no account needed
 ```
 
-Then add the **iCloud Drive** plasmoid to your panel and log in via the widget.
-
-## Status
-
-Working features:
-- FUSE upload / download / delete / rename / trash
-- 2FA login + cookie persistence
-- Recursive metadata refresh (depth 3)
-- Server-reported storage from Apple
-- Paired Apple devices with photos
-- Per-path exponential backoff
-- Pure-rename detection via iCloud rename API
-- Lost-update protection
-- Automatic orphan cleanup
-
-Not yet implemented (deferred — see `docs/architecture-followups.md`):
-- Hide My Email manager
-- Find My iPhone
-- Photos viewer
-- Reminders / Notes / Calendar
+`tests/fakeicloud.py --demo` is an iCloud Drive that lives in memory. Point the daemon at it with
+`LINUXICLOUD_TEST_SERVER=http://127.0.0.1:PORT` to work on anything without touching a real account.
 
 ## License
 
-Personal project, no formal license yet.
-
-## Acknowledgements
-
-Built on top of [pyicloud](https://github.com/picklepete/pyicloud).
-Sister projects with the same C++ daemon + plasmoid pattern: LinuxPods (AirPods),
-LinuxIphone (iPhone status).
+GPL-3.0-or-later. The web protocol was worked out with the help of
+[pyicloud](https://github.com/timlaing/pyicloud) and [rclone](https://github.com/rclone/rclone).

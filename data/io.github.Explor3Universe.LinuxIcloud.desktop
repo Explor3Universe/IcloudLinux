@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=iCloud Drive
+Comment=Browse, open and upload files in iCloud Drive
+Comment[ru]=Просмотр, открытие и загрузка файлов в iCloud Drive
+Exec=linuxicloud
+Icon=io.github.Explor3Universe.LinuxIcloud
+Categories=Qt;KDE;Network;FileTransfer;
+Keywords=Apple;cloud;files;storage;upload;
+Keywords[ru]=Apple;облако;файлы;хранилище;айклауд;
+StartupNotify=true
+SingleMainWindow=true

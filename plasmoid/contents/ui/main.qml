@@ -1,47 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
-import org.kde.plasma.plasmoid
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
+import org.kde.plasma.plasmoid
+import io.github.explor3universe.linuxicloud
 
 PlasmoidItem {
     id: root
 
-    property alias backend: _backend
-    DbusBackend { id: _backend }
-
-    Plasmoid.status: _backend.available
-        ? PlasmaCore.Types.ActiveStatus
-        : PlasmaCore.Types.PassiveStatus
-
     Plasmoid.icon: "folder-cloud"
+    Plasmoid.status: Cloud.signedIn || Cloud.state === "approval" ? PlasmaCore.Types.ActiveStatus
+                                                                  : PlasmaCore.Types.PassiveStatus
 
-    toolTipMainText: "iCloud Drive"
+    toolTipMainText: i18nd("linuxicloud", "iCloud Drive")
     toolTipSubText: {
-        if (!_backend.available) return _backend.ru ? "Демон не запущен" : "Daemon not running";
-        let parts = [];
-        // Localized status word
-        let s = _backend.status;
-        let st = s;
-        if (_backend.ru) {
-            st = ({idle:"В норме", syncing:"Загрузка", refreshing:"Проверка",
-                   error:"Ошибка", auth_required:"Требуется вход",
-                   initializing:"Запуск"})[s] || s;
-        } else {
-            st = s.charAt(0).toUpperCase() + s.slice(1);
+        if (!Cloud.signedIn)
+            return i18nd("linuxicloud", "Not signed in");
+        if (Cloud.state === "offline")
+            return i18nd("linuxicloud", "No connection");
+        const active = Cloud.transfers.active;
+        if (active > 0) {
+            return Cloud.transfers.current.upload ? i18ndp("linuxicloud", "Uploading %1 file", "Uploading %1 files", active)
+                                                  : i18ndp("linuxicloud", "Downloading %1 file", "Downloading %1 files", active);
         }
-        parts.push(st);
-        if (_backend.storageUsedHuman.length > 0)
-            parts.push(_backend.storageUsedHuman + " / " + _backend.storageTotalHuman);
-        if (_backend.pendingUpload > 0)
-            parts.push(_backend.pendingUpload + (_backend.ru ? " ожидают загрузки" : " pending upload"));
-        return parts.join(" \u00b7 ");
+        return Cloud.storageTotal > 0 ? i18ndc("linuxicloud", "used storage of all storage", "%1 of %2",
+                                               Cloud.formatSize(Cloud.storageUsed), Cloud.formatSize(Cloud.storageTotal)) : "";
     }
 
-    // Badge shows ONLY actual pending uploads (not "files not yet cached")
-    // Badge removed per design — the status dot inside CompactRepresentation
-    // already conveys idle/syncing/error and we explicitly don't want numeric
-    // counts (files, pending) on the tray icon.
-    badgeText: ""
+    Plasmoid.contextualActions: [
+        PlasmaCore.Action {
+            text: i18nd("linuxicloud", "Open folder")
+            icon.name: "folder-open"
+            visible: Cloud.mounted
+            onTriggered: Cloud.open("/")
+        },
+        PlasmaCore.Action {
+            text: i18nd("linuxicloud", "All files")
+            icon.name: "view-grid"
+            onTriggered: Cloud.openApp()
+        }
+    ]
 
-    compactRepresentation: CompactRepresentation { backend: root.backend }
-    fullRepresentation: FullRepresentation { backend: root.backend }
+    compactRepresentation: MouseArea {
+        property bool wasExpanded: false
+        hoverEnabled: true
+        onPressed: wasExpanded = root.expanded
+        onClicked: root.expanded = !wasExpanded
+
+        TrayIcon { anchors.fill: parent }
+        DropArea {
+            anchors.fill: parent
+            keys: ["text/uri-list"]
+            enabled: Cloud.signedIn
+            onDropped: drop => {
+                Cloud.upload(drop.urls);
+                drop.accept(Qt.CopyAction);
+            }
+        }
+    }
+
+    fullRepresentation: WidgetView {
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 20
+        Layout.preferredWidth: implicitWidth
+        Layout.preferredHeight: implicitHeight
+        Layout.maximumWidth: Kirigami.Units.gridUnit * 34
+        Layout.maximumHeight: Kirigami.Units.gridUnit * 48
+        shown: root.expanded
+        onCloseRequested: root.expanded = false
+    }
 }

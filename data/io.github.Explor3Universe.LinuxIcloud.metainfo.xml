@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Explor3Universe.LinuxIcloud</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>iCloud Drive for Linux</name>
+  <summary>Browse, open and upload files in iCloud Drive</summary>
+  <summary xml:lang="ru">Просмотр, открытие и загрузка файлов в iCloud Drive</summary>
+  <description>
+    <p>Your iCloud Drive as a folder, a window and a widget for KDE Plasma. Files are fetched when they are opened; nothing is copied to the computer in advance.</p>
+    <p xml:lang="ru">iCloud Drive в виде папки, окна и виджета для KDE Plasma. Файлы скачиваются, когда их открывают; заранее на компьютер ничего не копируется.</p>
+    <p>This is an independent project. It is not made or supported by Apple.</p>
+    <p xml:lang="ru">Это независимый проект. Apple его не создаёт и не поддерживает.</p>
+  </description>
+  <launchable type="desktop-id">io.github.Explor3Universe.LinuxIcloud.desktop</launchable>
+  <url type="homepage">https://github.com/Explor3Universe/IcloudLinux</url>
+  <developer id="io.github.Explor3Universe"><name>Explor3Universe</name></developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-23"/>
+  </releases>
+</component>

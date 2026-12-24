@@ -1,0 +1,629 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: linuxicloud\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-23 17:23+0000\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: src/app/main.cpp:53 src/daemon/desktop.cpp:157
+#: plasmoid/contents/ui/main.qml:16 src/app/FilesPage.qml:17
+#: src/app/Main.qml:15 src/app/RecentPage.qml:35 src/app/Sidebar.qml:22
+#: src/app/TrashPage.qml:55 src/ui/UploadTarget.qml:9 src/ui/WidgetView.qml:60
+#, kde-format
+msgid "iCloud Drive"
+msgstr "iCloud Drive"
+
+#: src/app/main.cpp:56
+#, kde-format
+msgid "Open at a page: files, recent, trash, transfers or settings"
+msgstr "Открыть на странице: files, recent, trash, transfers или settings"
+
+#: src/daemon/desktop.cpp:109
+#, kde-format
+msgid "Uploading to iCloud"
+msgstr "Загрузка в iCloud"
+
+#: src/daemon/desktop.cpp:110
+#, kde-format
+msgid "Downloading from iCloud"
+msgstr "Скачивание из iCloud"
+
+#: src/daemon/desktop.cpp:111
+#, kde-format
+msgid "Transferring files with iCloud"
+msgstr "Обмен файлами с iCloud"
+
+#: src/daemon/desktop.cpp:117
+#, kde-format
+msgid "File"
+msgstr "Файл"
+
+#: src/daemon/library.cpp:1171
+#, kde-format
+msgid "Recovered file"
+msgstr "Восстановленный файл"
+
+#: src/daemon/library.cpp:1208 src/daemon/library.cpp:1370
+#, kde-format
+msgctxt "in a file name: what was saved after a crash"
+msgid "recovered"
+msgstr "восстановлено"
+
+#: src/daemon/service.cpp:56
+#, kde-format
+msgid "Apple ended the session. Sign in again to go on."
+msgstr "Apple завершила сеанс. Войдите ещё раз, чтобы продолжить."
+
+#: src/daemon/service.cpp:57
+#, kde-format
+msgid "Sign in to iCloud again"
+msgstr "Войдите в iCloud ещё раз"
+
+#: src/daemon/service.cpp:58
+#, kde-format
+msgid "Apple ended the session. Files waiting to be uploaded are kept."
+msgstr "Apple завершила сеанс. Файлы, которые ждут загрузки, сохранены."
+
+#: src/daemon/service.cpp:65
+#, kde-format
+msgid "Allow access on your iPhone"
+msgstr "Разрешите доступ на iPhone"
+
+#: src/daemon/service.cpp:66
+#, kde-format
+msgid ""
+"Advanced Data Protection is on. Confirm the request on a trusted device."
+msgstr "Включена расширенная защита данных. Подтвердите запрос на доверенном устройстве."
+
+#: src/daemon/service.cpp:106
+#, kde-format
+msgid "\"%1\" was not deleted"
+msgstr "«%1» не удалён"
+
+#: src/daemon/service.cpp:115 src/ui/cloud.cpp:65
+#, kde-format
+msgid "iCloud storage is full"
+msgstr "Хранилище iCloud заполнено"
+
+#: src/daemon/service.cpp:116
+#, kde-format
+msgid "An upload to iCloud has failed"
+msgstr "Не удалось загрузить файл в iCloud"
+
+#: src/daemon/service.cpp:117
+#, kde-format
+msgid "\"%1\" was not uploaded."
+msgstr "«%1» не загружен."
+
+#: src/daemon/service.cpp:188
+#, kde-format
+msgid "The keyring is not available: %1"
+msgstr "Связка ключей недоступна: %1"
+
+#: src/daemon/service.cpp:279
+#, kde-format
+msgid "Cannot open the sign-in window (%1)"
+msgstr "Не удалось открыть окно входа (%1)"
+
+#: src/daemon/service.cpp:308
+#, kde-format
+msgid "Apple did not accept the sign-in: %1"
+msgstr "Apple не приняла вход: %1"
+
+#: src/daemon/service.cpp:430
+#, kde-format
+msgid "The folder %1 could not be set up: %2"
+msgstr "Не удалось подключить папку %1: %2"
+
+#: src/login/main.cpp:101
+#, kde-format
+msgid "Sign in to iCloud"
+msgstr "Вход в iCloud"
+
+#: src/login/main.cpp:104
+#, kde-format
+msgid ""
+"This is Apple's own page. When asked, choose <b>Trust</b> for this browser, "
+"so that you stay signed in."
+msgstr "Это страница самой Apple. Когда она спросит, выберите <b>Доверять</b> этому браузеру, чтобы не входить заново."
+
+#: src/ui/cloud.cpp:55
+#, kde-format
+msgid "No connection to iCloud"
+msgstr "Нет связи с iCloud"
+
+#: src/ui/cloud.cpp:57
+#, kde-format
+msgid "iCloud is not responding right now"
+msgstr "iCloud сейчас не отвечает"
+
+#: src/ui/cloud.cpp:59
+#, kde-format
+msgid "Sign in to iCloud first"
+msgstr "Сначала войдите в iCloud"
+
+#: src/ui/cloud.cpp:61
+#, kde-format
+msgid "It was moved or deleted on another device"
+msgstr "Перемещено или удалено на другом устройстве"
+
+#: src/ui/cloud.cpp:63
+#, kde-format
+msgid "This name is taken"
+msgstr "Такое имя уже есть"
+
+#: src/ui/cloud.cpp:67
+#, kde-format
+msgid "iCloud does not allow this"
+msgstr "iCloud не разрешает это сделать"
+
+#: src/ui/cloud.cpp:69
+#, kde-format
+msgid "Cancelled"
+msgstr "Отменено"
+
+#: src/ui/cloud.cpp:79 src/ui/SignInPane.qml:45
+#, kde-format
+msgid "The iCloud service is not running"
+msgstr "Служба iCloud не запущена"
+
+#: src/ui/cloud.cpp:359
+#, kde-format
+msgid "Photos and videos"
+msgstr "Фото и видео"
+
+#: src/ui/cloud.cpp:359
+#, kde-format
+msgid "Backups"
+msgstr "Резервные копии"
+
+#: src/ui/cloud.cpp:360
+#, kde-format
+msgid "Documents"
+msgstr "Документы"
+
+#: src/ui/cloud.cpp:360
+#, kde-format
+msgid "Mail"
+msgstr "Почта"
+
+#: src/ui/cloud.cpp:361
+#, kde-format
+msgid "Messages"
+msgstr "Сообщения"
+
+#: src/ui/cloud.cpp:361
+#, kde-format
+msgid "Family"
+msgstr "Семья"
+
+#: src/ui/cloud.cpp:457
+#, kde-format
+msgid "Turn on the iCloud folder in the settings to open files"
+msgstr "Чтобы открывать файлы, включите папку iCloud в настройках"
+
+#: src/ui/cloud.cpp:481
+#, kde-format
+msgid "%1 byte"
+msgid_plural "%1 bytes"
+msgstr[0] "%1 байт"
+msgstr[1] "%1 байта"
+msgstr[2] "%1 байт"
+
+#: src/ui/cloud.cpp:497
+#, kde-format
+msgid "just now"
+msgstr "только что"
+
+#: src/ui/cloud.cpp:499
+#, kde-format
+msgid "%1 minute ago"
+msgid_plural "%1 minutes ago"
+msgstr[0] "%1 минуту назад"
+msgstr[1] "%1 минуты назад"
+msgstr[2] "%1 минут назад"
+
+#: src/ui/cloud.cpp:502
+#, kde-format
+msgid "%1 hour ago"
+msgid_plural "%1 hours ago"
+msgstr[0] "%1 час назад"
+msgstr[1] "%1 часа назад"
+msgstr[2] "%1 часов назад"
+
+#: src/ui/cloud.cpp:504
+#, kde-format
+msgid "yesterday"
+msgstr "вчера"
+
+#: src/ui/cloud.cpp:506
+#, kde-format
+msgctxt "date format, this year"
+msgid "MMM d"
+msgstr "d MMM"
+
+#: src/ui/cloud.cpp:507
+#, kde-format
+msgctxt "date format"
+msgid "MMM d, yyyy"
+msgstr "d MMM yyyy"
+
+#: src/ui/cloud.cpp:515
+#, kde-format
+msgid "%1 day left"
+msgid_plural "%1 days left"
+msgstr[0] "остался %1 день"
+msgstr[1] "осталось %1 дня"
+msgstr[2] "осталось %1 дней"
+
+#: plasmoid/contents/ui/main.qml:19
+msgid "Not signed in"
+msgstr "Вход не выполнен"
+
+#: plasmoid/contents/ui/main.qml:21 src/app/Sidebar.qml:60
+#: src/ui/WidgetView.qml:67
+msgid "No connection"
+msgstr "Нет связи"
+
+#: plasmoid/contents/ui/main.qml:24 src/ui/TransferStatus.qml:32
+msgid "Uploading %1 file"
+msgid_plural "Uploading %1 files"
+msgstr[0] "Загружается %1 файл"
+msgstr[1] "Загружаются %1 файла"
+msgstr[2] "Загружаются %1 файлов"
+
+#: plasmoid/contents/ui/main.qml:25 src/ui/TransferStatus.qml:33
+msgid "Downloading %1 file"
+msgid_plural "Downloading %1 files"
+msgstr[0] "Скачивается %1 файл"
+msgstr[1] "Скачиваются %1 файла"
+msgstr[2] "Скачиваются %1 файлов"
+
+#: plasmoid/contents/ui/main.qml:27 src/app/Sidebar.qml:66
+#: src/ui/WidgetView.qml:68
+msgctxt "used storage of all storage"
+msgid "%1 of %2"
+msgstr "%1 из %2"
+
+#: plasmoid/contents/ui/main.qml:33 src/ui/WidgetView.qml:88
+msgid "Open folder"
+msgstr "Открыть папку"
+
+#: plasmoid/contents/ui/main.qml:39 src/ui/WidgetView.qml:99
+msgid "All files"
+msgstr "Все файлы"
+
+#: src/app/EmptyHint.qml:28 src/app/TransfersPage.qml:88
+#: src/ui/TransferStatus.qml:72
+msgid "Try again"
+msgstr "Повторить"
+
+#: src/app/EntryItem.qml:35 src/app/Selection.qml:20
+msgid "%1 item"
+msgid_plural "%1 items"
+msgstr[0] "%1 объект"
+msgstr[1] "%1 объекта"
+msgstr[2] "%1 объектов"
+
+#: src/app/EntryItem.qml:89 src/ui/WidgetView.qml:141
+msgid "uploading"
+msgstr "загружается"
+
+#: src/app/EntryView.qml:76 src/app/FilesPage.qml:306
+msgid "Name"
+msgstr "Имя"
+
+#: src/app/EntryView.qml:82
+msgid "Size"
+msgstr "Размер"
+
+#: src/app/EntryView.qml:89
+msgid "Changed"
+msgstr "Изменён"
+
+#: src/app/FilesPage.qml:104
+msgid "Back"
+msgstr "Назад"
+
+#: src/app/FilesPage.qml:110
+msgid "Forward"
+msgstr "Вперёд"
+
+#: src/app/FilesPage.qml:124
+msgid "Filter"
+msgstr "Фильтр"
+
+#: src/app/FilesPage.qml:132
+msgid "Show as a list"
+msgstr "Показать списком"
+
+#: src/app/FilesPage.qml:132
+msgid "Show as icons"
+msgstr "Показать значками"
+
+#: src/app/FilesPage.qml:137 src/app/FilesPage.qml:264
+#: src/app/FilesPage.qml:293
+msgid "New folder"
+msgstr "Новая папка"
+
+#: src/app/FilesPage.qml:143 src/app/FilesPage.qml:269
+#: src/app/FilesPage.qml:314 src/ui/WidgetView.qml:94 src/ui/WidgetView.qml:187
+msgid "Upload"
+msgstr "Загрузить"
+
+#: src/app/FilesPage.qml:175
+msgid "Nothing here has \"%1\" in its name."
+msgstr "Здесь нет ничего с «%1» в имени."
+
+#: src/app/FilesPage.qml:176
+msgid "This folder is empty. Drop files here to upload them."
+msgstr "Папка пуста. Перетащите сюда файлы, чтобы загрузить их."
+
+#: src/app/FilesPage.qml:214 src/app/FilesPage.qml:293
+msgid "Rename"
+msgstr "Переименовать"
+
+#: src/app/FilesPage.qml:220 src/app/FilesPage.qml:320
+msgid "Download"
+msgstr "Скачать"
+
+#: src/app/FilesPage.qml:225 src/app/FilesPage.qml:255
+msgid "Delete"
+msgstr "Удалить"
+
+#: src/app/FilesPage.qml:237
+msgid "Open"
+msgstr "Открыть"
+
+#: src/app/FilesPage.qml:243
+msgid "Download…"
+msgstr "Скачать…"
+
+#: src/app/FilesPage.qml:248
+msgid "Rename…"
+msgstr "Переименовать…"
+
+#: src/app/FilesPage.qml:274
+msgid "Refresh"
+msgstr "Обновить"
+
+#: src/app/FilesPage.qml:313
+msgid "Upload to \"%1\""
+msgstr "Загрузить в «%1»"
+
+#: src/app/FilesPage.qml:319
+msgid "Download to"
+msgstr "Скачать в папку"
+
+#: src/app/RecentPage.qml:14 src/app/Sidebar.qml:23
+msgid "Recent"
+msgstr "Недавние"
+
+#: src/app/RecentPage.qml:43
+msgid "Files you add or change show up here."
+msgstr "Здесь появятся файлы, которые вы добавите или измените."
+
+#: src/app/Selection.qml:21
+msgctxt "number of files, their size"
+msgid "%1, %2"
+msgstr "%1, %2"
+
+#: src/app/SettingsPage.qml:45
+msgid "Storage"
+msgstr "Хранилище"
+
+#: src/app/SettingsPage.qml:63
+msgid "%1 of %2 used"
+msgstr "Занято %1 из %2"
+
+#: src/app/SettingsPage.qml:90 src/ui/WidgetView.qml:76
+msgid "Settings"
+msgstr "Настройки"
+
+#: src/app/SettingsPage.qml:92
+msgid "iCloud folder on this computer"
+msgstr "Папка iCloud на этом компьютере"
+
+#: src/app/SettingsPage.qml:93
+msgid "At %1, for every program. Files are fetched when they are opened."
+msgstr "%1, доступна всем программам. Файлы скачиваются при открытии."
+
+#: src/app/SettingsPage.qml:94
+msgid "Without it, files cannot be opened, only downloaded."
+msgstr "Без неё файлы можно только скачивать, но не открывать."
+
+#: src/app/SettingsPage.qml:109
+msgid "Start when I log in"
+msgstr "Запускать при входе в систему"
+
+#: src/app/SettingsPage.qml:110
+msgid "Otherwise iCloud Drive starts with the widget or this window."
+msgstr "Иначе iCloud Drive запускается вместе с виджетом или этим окном."
+
+#: src/app/SettingsPage.qml:118
+msgid "Keep opened files for next time"
+msgstr "Хранить открытые файлы для следующего раза"
+
+#: src/app/SettingsPage.qml:119
+msgid "%1 in use. The oldest make room for new ones."
+msgstr "Занято %1. Самые старые уступают место новым."
+
+#: src/app/SettingsPage.qml:120
+msgid "Opened files are kept here, so that they open at once next time."
+msgstr "Открытые файлы остаются на диске, чтобы в следующий раз открыться сразу."
+
+#: src/app/SettingsPage.qml:122
+msgid "Clear"
+msgstr "Очистить"
+
+#: src/app/SettingsPage.qml:128 src/app/SettingsPage.qml:130
+msgctxt "cache size"
+msgid "Up to %1"
+msgstr "До %1"
+
+#: src/app/SettingsPage.qml:139
+msgid "Sign out…"
+msgstr "Выйти…"
+
+#: src/app/SettingsPage.qml:148
+msgid "Sign out of iCloud?"
+msgstr "Выйти из iCloud?"
+
+#: src/app/SettingsPage.qml:150
+msgid ""
+"Some files have not been uploaded yet. They are kept on this computer until "
+"you sign in again."
+msgstr "Некоторые файлы ещё не загружены. Они останутся на этом компьютере до следующего входа."
+
+#: src/app/SettingsPage.qml:151
+msgid ""
+"The files stay in iCloud. The folder on this computer disappears until you "
+"sign in again."
+msgstr "Файлы останутся в iCloud. Папка на этом компьютере исчезнет до следующего входа."
+
+#: src/app/SettingsPage.qml:154 src/ui/SignInPane.qml:83
+msgid "Sign out"
+msgstr "Выйти"
+
+#: src/app/Sidebar.qml:24 src/app/TransfersPage.qml:15
+msgid "Transfers"
+msgstr "Передачи"
+
+#: src/app/Sidebar.qml:25 src/app/TrashPage.qml:17
+msgid "Recently deleted"
+msgstr "Недавно удалённые"
+
+#: src/app/Sidebar.qml:46
+msgid "Storage and settings"
+msgstr "Хранилище и настройки"
+
+#: src/app/TransfersPage.qml:17
+msgid "Retry all"
+msgstr "Повторить все"
+
+#: src/app/TransfersPage.qml:22
+msgid "Clear finished"
+msgstr "Убрать завершённые"
+
+#: src/app/TransfersPage.qml:84
+msgctxt "transferred of total size"
+msgid "%1 of %2"
+msgstr "%1 из %2"
+
+#: src/app/TransfersPage.qml:94
+msgid "Remove from the list"
+msgstr "Убрать из списка"
+
+#: src/app/TransfersPage.qml:94 src/ui/SignInPane.qml:82
+#: src/ui/TransferStatus.qml:72
+msgid "Cancel"
+msgstr "Отменить"
+
+#: src/app/TransfersPage.qml:105
+msgid "Nothing is being transferred."
+msgstr "Сейчас ничего не передаётся."
+
+#: src/app/TrashPage.qml:19
+msgid "Erase all…"
+msgstr "Стереть всё…"
+
+#: src/app/TrashPage.qml:26
+msgid ""
+"%1 item will be erased from iCloud and all your devices. This cannot be "
+"undone."
+msgid_plural ""
+"%1 items will be erased from iCloud and all your devices. This cannot be "
+"undone."
+msgstr[0] "%1 объект будет стёрт из iCloud и со всех ваших устройств. Отменить это нельзя."
+msgstr[1] "%1 объекта будут стёрты из iCloud и со всех ваших устройств. Отменить это нельзя."
+msgstr[2] "%1 объектов будут стёрты из iCloud и со всех ваших устройств. Отменить это нельзя."
+
+#: src/app/TrashPage.qml:62
+msgid "Put back"
+msgstr "Вернуть на место"
+
+#: src/app/TrashPage.qml:67
+msgid "Erase…"
+msgstr "Стереть…"
+
+#: src/app/TrashPage.qml:70
+msgid ""
+"\"%1\" will be erased from iCloud and all your devices. This cannot be "
+"undone."
+msgstr "«%1» будет стёрт из iCloud и со всех ваших устройств. Отменить это нельзя."
+
+#: src/app/TrashPage.qml:83
+msgid "Nothing here. Deleted files stay for 30 days."
+msgstr "Здесь пусто. Удалённые файлы хранятся 30 дней."
+
+#: src/app/TrashPage.qml:88
+msgid "Erase for good?"
+msgstr "Стереть навсегда?"
+
+#: src/app/TrashPage.qml:91
+msgid "Erase"
+msgstr "Стереть"
+
+#: src/ui/DropHint.qml:52
+msgid "Drop to upload to \"%1\""
+msgstr "Отпустите, чтобы загрузить в «%1»"
+
+#: src/ui/SignInPane.qml:46
+msgid "Sign in in the window that has opened"
+msgstr "Войдите в открывшемся окне"
+
+#: src/ui/SignInPane.qml:47
+msgid "Confirm on your iPhone"
+msgstr "Подтвердите на iPhone"
+
+#: src/ui/SignInPane.qml:48
+msgid "Your iCloud Drive, right here"
+msgstr "Ваш iCloud Drive прямо здесь"
+
+#: src/ui/SignInPane.qml:49
+msgid "Connecting to iCloud"
+msgstr "Подключение к iCloud"
+
+#: src/ui/SignInPane.qml:62
+msgid "It shows Apple's own page. Your password goes to Apple only."
+msgstr "В нём страница самой Apple. Пароль получает только она."
+
+#: src/ui/SignInPane.qml:63
+msgid ""
+"Advanced Data Protection is on, so a trusted device has to allow access."
+msgstr "Включена расширенная защита данных, поэтому доступ должно разрешить доверенное устройство."
+
+#: src/ui/SignInPane.qml:64
+msgid ""
+"Files open straight from iCloud. Nothing is copied to this computer in "
+"advance."
+msgstr "Файлы открываются прямо из iCloud. Заранее на компьютер ничего не копируется."
+
+#: src/ui/SignInPane.qml:84
+msgid "Start"
+msgstr "Запустить"
+
+#: src/ui/SignInPane.qml:85
+msgid "Sign in"
+msgstr "Войти"
+
+#: src/ui/TransferStatus.qml:37
+msgid "%1 file was not transferred"
+msgid_plural "%1 files were not transferred"
+msgstr[0] "%1 файл не передан"
+msgstr[1] "%1 файла не переданы"
+msgstr[2] "%1 файлов не переданы"
+
+#: src/ui/WidgetView.qml:163
+msgid "No files yet. Drop one here to upload it."
+msgstr "Файлов пока нет. Перетащите сюда любой, чтобы загрузить."
+
+#: src/ui/WidgetView.qml:186
+msgid "Upload to iCloud Drive"
+msgstr "Загрузить в iCloud Drive"

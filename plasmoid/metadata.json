@@ -2,19 +2,20 @@
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
         "Authors": [
-            { "Name": "LinuxIcloud Contributors" }
+            { "Name": "Explor3Universe" }
         ],
-        "Category": "System Information",
-        "Description": "iCloud Drive sync status and management",
+        "Category": "Online Services",
+        "Description": "Your iCloud Drive: recent files, uploads and storage",
+        "Description[ru]": "Ваш iCloud Drive: недавние файлы, загрузки и место",
         "EnabledByDefault": true,
         "Icon": "folder-cloud",
-        "Id": "me.linuxicloud.plasmoid",
+        "Id": "io.github.Explor3Universe.LinuxIcloud",
         "License": "GPL-3.0-or-later",
-        "Name": "LinuxICloud",
-        "Version": "0.1.0"
+        "Name": "iCloud Drive",
+        "Version": "1.0.0",
+        "Website": "https://github.com/Explor3Universe/IcloudLinux"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
-    "X-Plasma-MainScript": "ui/main.qml",
     "X-Plasma-NotificationArea": "true",
-    "X-Plasma-NotificationAreaCategory": "System Services"
+    "X-Plasma-NotificationAreaCategory": "ApplicationStatus"
 }

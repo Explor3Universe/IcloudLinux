@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.Explor3Universe.LinuxIcloud
+Exec=@KDE_INSTALL_FULL_BINDIR@/linuxicloud-daemon
+SystemdService=linuxicloud-daemon.service

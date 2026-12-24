@@ -1,96 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "dbusinterface.h"
+#include "version.h"
+
+#include <KLocalizedString>
+
+#include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDBusConnection>
-#include <QCommandLineParser>
-#include <QDebug>
 #include <QDir>
+#include <QLockFile>
+#include <QSocketNotifier>
+#include <QStandardPaths>
 
 #include <csignal>
+#include <memory>
 
-#include "config/config.h"
-#include "service/linuxicloudservice.h"
-#include "dbus/linuxiclouddbusadaptor.h"
+#include <sys/resource.h>
+#include <sys/signalfd.h>
+#include <unistd.h>
 
-static LinuxICloud::LinuxICloudService *g_service = nullptr;
-
-static void signalHandler(int sig)
-{
-    qInfo() << "Received signal" << sig << ", shutting down";
-    if (g_service) {
-        g_service->shutdown();
-    }
-    QCoreApplication::quit();
-}
+using namespace Qt::StringLiterals;
 
 int main(int argc, char *argv[])
 {
+    // Before any thread exists, so that all of them inherit it.
+    sigset_t quitSignals;
+    sigemptyset(&quitSignals);
+    sigaddset(&quitSignals, SIGINT);
+    sigaddset(&quitSignals, SIGTERM);
+    sigaddset(&quitSignals, SIGHUP);
+    pthread_sigmask(SIG_BLOCK, &quitSignals, nullptr);
+    std::signal(SIGPIPE, SIG_IGN);
+
     QCoreApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("linuxicloud-daemon"));
-    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setApplicationName(u"linuxicloud-daemon"_s);
+    app.setApplicationVersion(QStringLiteral(LINUXICLOUD_VERSION_STRING));
+    KLocalizedString::setApplicationDomain("linuxicloud");
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("LinuxICloud — iCloud Drive daemon"));
+    parser.setApplicationDescription(u"iCloud Drive for the desktop: background service"_s);
     parser.addHelpOption();
     parser.addVersionOption();
-
-    QCommandLineOption configOpt(
-        {QStringLiteral("c"), QStringLiteral("config")},
-        QStringLiteral("Path to config file"),
-        QStringLiteral("path"),
-        QDir::homePath() + QStringLiteral("/.config/icloud-linux/config.json"));
-    parser.addOption(configOpt);
-
-    QCommandLineOption debugOpt(
-        {QStringLiteral("d"), QStringLiteral("debug")},
-        QStringLiteral("Enable debug logging"));
-    parser.addOption(debugOpt);
-
     parser.process(app);
 
-    // Load config
-    auto config = LinuxICloud::Config::load(parser.value(configOpt));
+    QSocketNotifier quit(::signalfd(-1, &quitSignals, SFD_CLOEXEC), QSocketNotifier::Read);
+    QObject::connect(&quit, &QSocketNotifier::activated, &app, &QCoreApplication::quit);
 
-    // Create service
-    auto service = new LinuxICloud::LinuxICloudService(&app);
-    g_service = service;
-
-    // Register D-Bus FIRST — so plasmoid can reach us even without credentials
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerService(QStringLiteral("me.linuxicloud"))) {
-        qCritical() << "Failed to register D-Bus service me.linuxicloud";
+    // Before touching any file: two of these would take each other's away.
+    QLockFile lock(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + u"/linuxicloud.lock"_s);
+    QDir().mkpath(QFileInfo(lock.fileName()).path());
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock()) {
+        qCritical("Another linuxicloud-daemon is running already");
         return 1;
     }
 
-    // Initialize service FIRST if credentials exist, so the D-Bus adaptor
-    // can see real state/engine/fuse pointers (not the null placeholders we
-    // had before). If no credentials, we still register the adaptor so the
-    // plasmoid can call AuthStart / SaveConfig in standby mode.
-    if (!config.username.isEmpty() && !config.password.isEmpty()) {
-        if (!service->initialize(config)) {
-            qWarning() << "Service initialization failed — running in standby mode";
-        }
-    } else {
-        qInfo() << "No credentials configured — running in standby mode (setup via plasmoid)";
+    // Open files here are other programs' open files, and there may be many.
+    if (rlimit files; ::getrlimit(RLIMIT_NOFILE, &files) == 0) {
+        files.rlim_cur = files.rlim_max;
+        ::setrlimit(RLIMIT_NOFILE, &files);
     }
 
-    // Create D-Bus adaptor AFTER initialize — reads the live pointers.
-    // When running in standby mode (no credentials), the pointers stay null
-    // and the adaptor's getters fall back to "standby" safely.
-    new LinuxICloud::LinuxICloudDBusAdaptor(
-        service->state(), service->engine(), service->fuse(),
-        config.username, config.refreshIntervalSeconds,
-        config.uploadIntervalSeconds, service);
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    icloud::DBusInterface::registerTypes();
+    icloud::Service service;
+    auto interface = std::make_unique<icloud::DBusInterface>(service);
+    if (!bus.registerObject(u"/io/github/Explor3Universe/LinuxIcloud"_s, &service)
+        || !bus.registerService(icloud::kAppId)) {
+        qCritical("The name on the session bus is taken");
+        return 1;
+    }
+    service.start();
+    const int code = app.exec();
 
-    bus.registerObject(QStringLiteral("/me/linuxicloud"), service);
-
-    qInfo() << "LinuxICloud daemon D-Bus registered on me.linuxicloud";
-
-    // Signal handling
-    std::signal(SIGTERM, signalHandler);
-    std::signal(SIGINT, signalHandler);
-
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, [service]() {
-        service->shutdown();
-    });
-
-    return app.exec();
+    // Calls still being answered need the service, and may be waiting for it.
+    bus.unregisterObject(u"/io/github/Explor3Universe/LinuxIcloud"_s);
+    service.stop();
+    interface.reset();
+    return code;
 }
